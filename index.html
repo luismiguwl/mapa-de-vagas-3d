@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa 3D das vagas</title>
+<meta name="claude:search" content="Modelo 3D interativo do estacionamento de um condomínio de duas torres, Pitanga e Acerola, com as 200 vagas desenhadas a partir das plantas e ligadas ao apartamento de cada uma, além da portaria, das entradas das torres e da área de lazer com piscinas, salão e quadra. Busque um apartamento ou número de vaga, gire o modelo, alterne a laje do edifício-garagem e consulte a grade de apartamentos de cada torre e a tabela vaga × unidade. Parece um mapa de garagem com faixas amarelas pintadas no piso.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for the condominium office: exact, calm, signage-like
+   IDEA the painted floor of a parking garage: grey pavers, yellow lines, stencilled numbers
+   PICTURE the 3D model of the whole site, every spot painted with its number and its unit
+   COLOUR white by day, asphalt by night; ink #17191b; Pitanga orange, Acerola aqua, marking yellow
+   TYPE Barlow Condensed for numbers and titles, Barlow for text
+   LAYOUT laptop: model two thirds + side panel (spot card, tower grids); 720px: model, then panel; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--ink:light-dark(#17191b,#ecebe7);--muted:light-dark(#5b6066,#a4a8ad);--line:light-dark(#e2e0db,#2b2f34);--panel:light-dark(#f4f3f0,#1a1d21);--a:light-dark(#f47230,#e76624);--b:light-dark(#00b894,#00a888);--y:#f2c230;--pcd:#257de0;--sky:light-dark(#e9eef2,#0d1013)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num,.cond{font-family:"Barlow Condensed",Barlow,sans-serif}
+h1{font-size:clamp(32px,4.2vw,46px);line-height:1.05;letter-spacing:-.01em;margin:0;font-weight:700;text-wrap:balance}
+h2{font-size:26px;line-height:1.1;margin:0 0 12px;font-weight:700}
+button,input,select{font:inherit;color:inherit}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between;padding:22px max(3vw,16px) 14px;border-top:10px solid var(--y)}
+.top p{margin:4px 0 0;color:var(--muted)}
+.search{position:relative;flex:0 1 380px;width:100%}
+.search input{width:100%;height:46px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);padding:0 14px;font-size:17px}
+.search input:focus{outline:3px solid var(--y);outline-offset:1px}
+.res{position:absolute;z-index:20;top:50px;left:0;right:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0003;overflow:hidden}
+.res button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;background:none;padding:10px 14px;min-height:44px;cursor:pointer}
+.res button:hover,.res button:focus{background:var(--panel);outline:none}
+.res .none{padding:12px 14px;color:var(--muted)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:18px;padding:0 max(3vw,16px) 26px;align-items:start}
+.viewer{display:flex;flex-direction:column;gap:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:none;padding:0 12px;min-height:40px;cursor:pointer;font-weight:500;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.chip:focus-visible,.cell:focus-visible,.btn:focus-visible{outline:3px solid var(--y);outline-offset:-3px}
+.seg .lab{padding:0 10px;display:flex;align-items:center;color:var(--muted);font-size:14px}
+.scene{position:relative;height:min(70vh,700px);min-height:420px;border-radius:12px;overflow:hidden;background:var(--sky);touch-action:none}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.scene canvas.pick{cursor:pointer}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font:600 15px/1.1 "Barlow Condensed",sans-serif;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--ink);box-shadow:0 1px 4px #0002}
+.lbl.sec{font-weight:500;font-size:14px;background:color-mix(in srgb,var(--bg) 70%,transparent);box-shadow:none}
+.lbl.tw{font-size:17px;border-left:5px solid var(--c)}
+.lbl.pin{font-size:18px;background:var(--y);color:#17191b;box-shadow:0 2px 8px #0004}
+#compass{position:absolute;right:10px;top:10px;pointer-events:auto}
+#tip{position:absolute;pointer-events:none;background:#17191be6;color:#fff;font:500 14px/1.3 Barlow,sans-serif;padding:5px 9px;border-radius:6px;white-space:nowrap;transform:translate(12px,12px)}
+#load{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--muted);font-size:17px;text-align:center;padding:20px}
+.help{position:absolute;left:10px;bottom:10px;font-size:13px;color:var(--muted);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:3px 8px;border-radius:6px;pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 14px;min-height:40px;cursor:pointer;font-size:15px}
+.chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.sw{width:14px;height:14px;border-radius:3px;flex:none;background:var(--c)}
+.chip small{color:var(--muted);font-size:14px}
+.note{font-size:14px;color:var(--muted);margin:0}
+.side{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--panel);border-radius:12px;padding:18px 20px;border-top:8px solid var(--c,var(--y))}
+.card .k{margin:0;color:var(--muted);font-size:15px}
+.card .num{font-size:76px;line-height:.9;font-weight:700;margin:2px 0 6px}
+.card .unit{font-size:21px;font-weight:600;margin:0 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 14px;font-size:15px}
+.card dt{color:var(--muted)}
+.card dd{margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer;font-weight:500}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grids .note{margin-top:4px}
+.grids .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted);margin:0 0 12px}
+.grids .legend span{display:inline-flex;gap:6px;align-items:center}
+.mini{width:16px;height:13px;border-radius:2px;border:2px solid var(--muted);display:inline-block}
+.mini.cob{background:var(--muted)}
+.mini.semi{background:linear-gradient(135deg,var(--muted) 50%,transparent 50%)}
+.mini.pcd{border-color:var(--line);background:linear-gradient(225deg,var(--pcd) 40%,transparent 40%)}
+.tw{margin-bottom:16px}
+.tw h3{font:700 19px/1.2 "Barlow Condensed",sans-serif;margin:0 0 6px;display:flex;gap:8px;align-items:center}
+.tw h3 small{font:400 14px Barlow,sans-serif;color:var(--muted)}
+.g{display:grid;grid-template-columns:26px repeat(10,minmax(0,1fr));gap:3px}
+.g .fl,.g .hd{font:500 12px/1 Barlow,sans-serif;color:var(--muted);display:grid;place-items:center}
+.cell{--c:var(--a);position:relative;border:2px solid var(--c);background:transparent;border-radius:4px;min-height:28px;padding:0;font:700 14px/1 "Barlow Condensed",sans-serif;cursor:pointer;color:var(--ink)}
+.cell.B{--c:var(--b)}
+.cell.cob{background:var(--c);color:#17191b}
+.cell.semi{background:linear-gradient(135deg,var(--c) 50%,transparent 50%);text-shadow:0 0 3px var(--bg),0 0 2px var(--bg)}
+.cell.pcd::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent var(--pcd) transparent transparent}
+.cell.on{outline:3px solid var(--y);outline-offset:1px;z-index:1}
+.cell.dim{opacity:.25}
+.band{padding:clamp(24px,3.5vw,44px) max(3vw,16px);border-top:1px solid var(--line)}
+.thead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+.thead h2{margin:0;flex:1 1 260px}
+.thead input,.thead select{height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px}
+.thead input{width:min(100%,280px)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--muted);border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 10px;vertical-align:top}
+td.n{font:700 18px/1.2 "Barlow Condensed",sans-serif;text-align:right;width:4em}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--panel)}
+tbody tr.on{background:color-mix(in srgb,var(--y) 30%,transparent)}
+.tag{display:inline-block;font-size:13px;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:6px;color:var(--muted)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:baseline}
+.strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.strip figure{flex:0 0 min(78vw,300px);scroll-snap-align:start;margin:0;background:var(--panel);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.strip img{width:100%;height:190px;object-fit:cover;display:block;background:var(--line)}
+.strip figcaption{padding:10px 12px 12px;font-size:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.strip figcaption .btn{align-self:flex-start;min-height:40px}
+.navs{display:flex;gap:8px;margin-left:auto}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 36px}
+.notes h3{font:700 19px/1.2 "Barlow Condensed",sans-serif;margin:0 0 6px}
+.notes p,.notes li{font-size:15px;margin:0 0 6px}
+.notes ul{padding-left:18px;margin:0}
+.ok{color:light-dark(#0b7a2a,#46c46a);font-weight:600}
+@media(max-width:1060px){.app{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+@media(max-width:720px){.side{display:flex}.scene{height:58vh;min-height:360px}.card .num{font-size:60px}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 4px;text-align:right}.stack td::before{content:attr(data-l);color:var(--muted);font:400 13px Barlow,sans-serif;text-align:left}.stack td.n{width:auto}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Vagas de garagem em 3D</h1>
+    <p>Torre A – Pitanga e Torre B – Acerola · 200 vagas, uma para cada apartamento</p>
+  </div>
+  <form class="search" id="f" role="search" autocomplete="off">
+    <label class="vh" for="q">Buscar apartamento ou vaga</label>
+    <input id="q" type="search" placeholder="Apto ou vaga, ex.: A 808 ou 87" aria-controls="res">
+    <div id="res" class="res" hidden></div>
+  </form>
+</header>
+
+<main class="app">
+  <section class="viewer" aria-label="Modelo 3D">
+    <div class="bar">
+      <div class="seg" id="views" role="group" aria-label="Vistas">
+        <button data-v="geral" aria-pressed="true">Visão geral</button>
+        <button data-v="planta" aria-pressed="false">De cima</button>
+        <button data-v="patio" aria-pressed="false">Pátio Torre A</button>
+        <button data-v="lazer" aria-pressed="false">Lazer</button>
+        <button data-v="entre" aria-pressed="false">Entre torres</button>
+        <button data-v="portaria" aria-pressed="false">Portaria</button>
+        <button data-v="terreo" aria-pressed="false">Garagem térreo</button>
+        <button data-v="cobertura" aria-pressed="false">2º pavimento</button>
+      </div>
+      <div class="seg" id="deck" role="group" aria-label="Laje do 2º pavimento">
+        <span class="lab">Laje</span>
+        <button data-d="solid" aria-pressed="true">Sólida</button>
+        <button data-d="transp" aria-pressed="false">Transparente</button>
+        <button data-d="off" aria-pressed="false">Oculta</button>
+      </div>
+      <div class="seg"><button id="towersBtn" aria-pressed="true">Torres visíveis</button></div>
+    </div>
+    <div class="scene" id="scene">
+      <canvas id="c" aria-label="Modelo 3D do estacionamento; use a busca, a grade ou a tabela para selecionar vagas"></canvas>
+      <div id="labels"></div>
+      <div id="tip" hidden></div>
+      <div id="compass" title="Orientação pela sua anotação na implantação: o sol nasce do lado do lazer e se põe do lado da Torre B"><svg viewBox="-32 -32 64 64" width="58" height="58" aria-hidden="true"><circle r="30" fill="var(--bg)" opacity=".85"/><g id="needle"><path d="M0,-25 L7,2 L0,-3 L-7,2Z" fill="#c4463a"/><path d="M0,25 L7,-2 L0,3 L-7,-2Z" fill="#8a8f96"/><text y="-12" x="0" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" transform="translate(0,-4)">N</text></g></svg></div>
+      <p id="load">Carregando o modelo 3D…</p>
+      <span class="help">Arraste para girar · botão direito ou dois dedos para mover · role para aproximar</span>
+    </div>
+    <div class="chips" id="chips" aria-label="Filtros e legenda"></div>
+    <p class="note">Cinza: visitantes, motos e bicicletário, que não constam da lista de 200 vagas. Amarelo: vaga selecionada. Passe o mouse na guarita, nos portões e nas entradas para ver de onde veio a posição.</p>
+  </section>
+
+  <aside class="side">
+    <article class="card" id="card" aria-live="polite"></article>
+    <section class="grids" aria-label="Apartamentos e suas vagas">
+      <h2>Cada apartamento e sua vaga</h2>
+      <p class="legend"><span><i class="mini cob"></i>coberta</span><span><i class="mini semi"></i>semicoberta</span><span><i class="mini"></i>descoberta</span><span><i class="mini pcd"></i>PCD</span></p>
+      <div id="grids"></div>
+      <p class="note" id="padrao"></p>
+    </section>
+  </aside>
+</main>
+
+<section class="band" id="tabela">
+  <div class="thead">
+    <h2>Relação vaga × unidade</h2>
+    <label class="vh" for="tq">Filtrar tabela</label>
+    <input id="tq" type="search" placeholder="Filtrar: 808, Pitanga, coberta…">
+    <label class="vh" for="ord">Ordenar</label>
+    <select id="ord"><option value="vaga">Ordem de vaga</option><option value="unid">Ordem de unidade</option></select>
+    <button class="btn" id="csv">Copiar CSV</button><span id="cst" class="note" role="status"></span>
+  </div>
+  <div class="scroll"><table class="stack" id="t"><thead><tr><th>Vaga</th><th>Unidade</th><th>Tipo</th><th>Local</th><th>Medidas</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="band" id="fotos">
+  <div class="thead"><h2>Fotos usadas como referência</h2><div class="navs"><button class="btn" id="fp" aria-label="Fotos anteriores">‹</button><button class="btn" id="fn" aria-label="Próximas fotos">›</button></div></div>
+  <div class="strip" id="strip"></div>
+</section>
+
+<section class="band notes">
+  <div>
+    <h3>De onde vem cada vaga</h3>
+    <p>As posições foram lidas das plantas vetoriais (Vagas Cobertas, Vagas Semicobertas e as três folhas de Vagas Descobertas) e a unidade de cada vaga vem da <i>Relação final de vagas de garagem</i> de 08/10/2026.</p>
+    <p>As folhas foram encaixadas por elementos comuns, como a parede diagonal do terreno, a faixa de pedestres e a vaga 74; a diferença entre folhas ficou abaixo de 5 cm.</p>
+  </div>
+  <div>
+    <h3>Conferências feitas</h3>
+    <ul>
+      <li><span class="ok">200 de 200</span> vagas encontradas nas plantas, numeradas de 1 a 200.</li>
+      <li><span class="ok">200 de 200</span> unidades (A101 a A1010 e B101 a B1010), sem repetição.</li>
+      <li>O tipo na lista bate com a folha de planta de todas as vagas.</li>
+      <li>Medidas: vaga padrão 2,30 × 4,50 m, utilitário 2,40 × 4,80 m, PCD 2,30 × 5,50 m.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>O que é aproximado</h3>
+    <ul>
+      <li>Volume e altura das torres (11 pavimentos estimados) e do lazer: as plantas mostram só o entorno das vagas.</li>
+      <li>Altura da laje do edifício-garagem (2,5 m), estimada pela rampa de 20%.</li>
+      <li>Entradas das torres: posição tirada da planta (abertura no jardim da fachada norte e marquise tracejada da Torre B); forma pelas fotos.</li>
+      <li>Lazer (salão, piscinas, quadra, playground, apoio), serviços (depósito de lixo, central de gás, vaga do escolar), portaria, muro curvo e pista de caminhada: posições tiradas da implantação do empreendimento, encaixada nas vagas do pátio da Torre A, com diferença de cerca de 1 m. Alturas e acabamentos são aproximados; a forma da portaria vem da foto da rua.</li>
+      <li>Bússola: pela sua anotação na implantação, com o sol nascendo do lado do lazer e se pondo do lado da Torre B.</li>
+      <li>Molduras verdes: na lateral das torres voltada para a rua, com posição e altura aproximadas pelo vídeo, pela imagem do empreendimento e pelas fotos.</li>
+      <li>No vídeo, o pátio entre as torres ainda aparece em obra; o modelo mostra as vagas como estão nas plantas.</li>
+      <li>A planta marca as vagas 1 a 5 e 63 a 67 como “idoso”; a lista não cita essa marcação.</li>
+      <li>A vaga 133 aparece sob a borda da laje na planta, mas está na lista como semicoberta.</li>
+    </ul>
+  </div>
+</section>
+
+<script type="application/json" id="data">{"spots":[[1,"808","A","Descoberta","patio-a",0,"Idoso",4.49,2.28,[[-16.05,-7.28],[-13.77,-7.28],[-13.77,-2.79],[-16.05,-2.79]]],[2,"806","A","Descoberta","patio-a",0,"Idoso",4.49,2.28,[[-13.75,-7.28],[-11.47,-7.28],[-11.47,-2.79],[-13.75,-2.79]]],[3,"405","A","Descoberta","patio-a",0,"Idoso",4.49,2.3,[[-11.45,-7.28],[-9.15,-7.28],[-9.15,-2.79],[-11.45,-2.79]]],[4,"406","A","Descoberta","patio-a",0,"Idoso",4.49,2.28,[[-9.13,-7.28],[-6.85,-7.28],[-6.85,-2.79],[-9.13,-2.79]]],[5,"506","A","Descoberta","patio-a",0,"Idoso",4.49,2.28,[[-6.83,-7.28],[-4.55,-7.28],[-4.55,-2.79],[-6.83,-2.79]]],[6,"403","A","Descoberta","patio-a",0,"",4.49,2.29,[[-4.54,-7.28],[-2.25,-7.28],[-2.25,-2.79],[-4.54,-2.79]]],[7,"910","A","Descoberta","patio-a",0,"",4.49,2.28,[[-2.23,-7.28],[0.05,-7.28],[0.05,-2.79],[-2.23,-2.79]]],[8,"408","A","Descoberta","patio-a",0,"Utilitário",4.8,2.39,[[0.3,-4.95],[2.09,-6.53],[5.27,-2.93],[3.48,-1.35]]],[9,"404","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-40.99,3.24],[-38.6,3.24],[-38.6,8.02],[-40.99,8.02]]],[10,"607","B","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-38.58,3.24],[-36.2,3.24],[-36.2,8.02],[-38.58,8.02]]],[11,"507","A","Descoberta","patio-a",0,"Utilitário",4.79,2.38,[[-36.18,3.24],[-33.8,3.24],[-33.8,8.02],[-36.18,8.02]]],[12,"410","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-33.78,3.24],[-31.39,3.24],[-31.39,8.02],[-33.78,8.02]]],[13,"308","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-31.38,3.24],[-28.99,3.24],[-28.99,8.02],[-31.38,8.02]]],[14,"709","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-27.57,3.24],[-25.18,3.24],[-25.18,8.02],[-27.57,8.02]]],[15,"810","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-25.16,3.24],[-22.77,3.24],[-22.77,8.02],[-25.16,8.02]]],[16,"610","A","Descoberta","patio-a",0,"Utilitário",4.79,2.38,[[-22.76,3.24],[-20.38,3.24],[-20.38,8.02],[-22.76,8.02]]],[17,"706","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-20.36,3.24],[-17.97,3.24],[-17.97,8.02],[-20.36,8.02]]],[18,"710","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-17.96,3.24],[-15.57,3.24],[-15.57,8.02],[-17.96,8.02]]],[19,"907","A","Descoberta","patio-a",0,"Utilitário",4.79,2.38,[[-15.55,3.24],[-13.17,3.24],[-13.17,8.02],[-15.55,8.02]]],[20,"608","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-13.15,3.24],[-10.77,3.24],[-10.77,8.02],[-13.15,8.02]]],[21,"708","A","Descoberta","patio-a",0,"Utilitário",4.79,2.4,[[-10.75,3.24],[-8.35,3.24],[-8.35,8.02],[-10.75,8.02]]],[22,"905","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-8.33,3.24],[-5.95,3.24],[-5.95,8.02],[-8.33,8.02]]],[23,"309","A","Descoberta","patio-a",0,"Utilitário",4.79,2.38,[[-5.93,3.24],[-3.55,3.24],[-3.55,8.02],[-5.93,8.02]]],[24,"703","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-3.53,3.24],[-1.15,3.24],[-1.15,8.02],[-3.53,8.02]]],[25,"704","A","Descoberta","patio-a",0,"Utilitário",4.79,2.39,[[-1.13,4.24],[1.26,4.24],[1.26,9.03],[-1.13,9.03]]],[26,"807","A","Descoberta","patio-a",0,"Utilitário",4.79,2.38,[[1.28,4.24],[3.66,4.24],[3.66,9.03],[1.28,9.03]]],[27,"310","A","Descoberta","patio-a",0,"Utilitário",4.78,2.39,[[3.67,4.59],[6.06,4.59],[6.06,9.37],[3.67,9.37]]],[28,"606","A","Descoberta","patio-a",0,"",4.49,2.28,[[4.96,11.67],[4.96,9.39],[9.45,9.39],[9.45,11.67]]],[29,"1005","A","Semicoberta","garagem-lateral",0,"",4.48,2.29,[[6.74,11.97],[11.22,11.97],[11.22,14.26],[6.74,14.26]]],[30,"302","B","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,14.28],[11.22,14.28],[11.22,16.55],[6.74,16.55]]],[31,"302","A","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,16.58],[11.22,16.58],[11.22,18.85],[6.74,18.85]]],[32,"1006","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,20.42],[11.22,20.42],[11.22,22.7],[6.74,22.7]]],[33,"201","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,22.73],[11.22,22.73],[11.22,25.01],[6.74,25.01]]],[34,"301","A","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,25.23],[11.22,25.23],[11.22,27.5],[6.74,27.5]]],[35,"1003","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,27.52],[11.22,27.52],[11.22,29.81],[6.74,29.81]]],[36,"401","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,29.83],[11.22,29.83],[11.22,32.11],[6.74,32.11]]],[37,"1009","B","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,32.33],[11.22,32.33],[11.22,34.6],[6.74,34.6]]],[38,"405","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-40.9,29.81],[-38.52,29.81],[-38.52,34.61],[-40.9,34.61]]],[39,"909","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-38.51,34.61],[-38.51,29.81],[-36.11,29.81],[-36.11,34.61]]],[40,"804","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-36.1,29.81],[-33.71,29.81],[-33.71,34.61],[-36.1,34.61]]],[41,"410","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-33.7,29.81],[-31.32,29.81],[-31.32,34.61],[-33.7,34.61]]],[42,"408","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-31.3,34.61],[-31.3,29.81],[-28.91,29.81],[-28.91,34.61]]],[43,"906","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-28.89,29.81],[-26.5,29.81],[-26.5,34.61],[-28.89,34.61]]],[44,"403","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-26.49,29.81],[-24.11,29.81],[-24.11,34.61],[-26.49,34.61]]],[45,"908","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-24.09,34.61],[-24.09,29.81],[-21.7,29.81],[-21.7,34.61]]],[46,"709","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-21.68,29.81],[-19.3,29.81],[-19.3,34.61],[-21.68,34.61]]],[47,"409","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-19.28,29.81],[-16.9,29.81],[-16.9,34.61],[-19.28,34.61]]],[48,"910","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-16.89,34.61],[-16.89,29.81],[-14.49,29.81],[-14.49,34.61]]],[49,"605","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-14.48,29.81],[-12.09,29.81],[-12.09,34.61],[-14.48,34.61]]],[50,"610","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-12.07,29.81],[-9.7,29.81],[-9.7,34.61],[-12.07,34.61]]],[51,"609","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-9.68,34.61],[-9.68,29.81],[-7.29,29.81],[-7.29,34.61]]],[52,"203","B","Descoberta","entre-torres",0,"Utilitário",4.8,2.39,[[-7.27,29.81],[-4.88,29.81],[-4.88,34.61],[-7.27,34.61]]],[53,"909","A","Descoberta","entre-torres",0,"Utilitário",4.8,2.38,[[-4.87,29.81],[-2.49,29.81],[-2.49,34.61],[-4.87,34.61]]],[54,"904","A","Descoberta","entre-torres",0,"",4.5,2.29,[[-2.47,34.61],[-2.47,30.11],[-0.18,30.11],[-0.18,34.61]]],[55,"603","A","Descoberta","entre-torres",0,"",4.5,2.29,[[-0.17,30.11],[2.12,30.11],[2.12,34.61],[-0.17,34.61]]],[56,"705","B","Descoberta","entre-torres",0,"",4.5,2.29,[[2.14,30.11],[4.43,30.11],[4.43,34.61],[2.14,34.61]]],[57,"104","B","Descoberta","entre-torres",0,"PCD",5.49,2.29,[[-41.15,39.63],[-38.86,39.63],[-38.86,45.11],[-41.15,45.11]]],[58,"504","B","Descoberta","entre-torres",0,"PCD",5.49,2.28,[[-37.64,39.63],[-35.36,39.63],[-35.36,45.11],[-37.64,45.11]]],[59,"404","B","Descoberta","entre-torres",0,"PCD",5.49,2.29,[[-35.34,39.63],[-33.05,39.63],[-33.05,45.11],[-35.34,45.11]]],[60,"604","B","Descoberta","entre-torres",0,"PCD",5.49,2.28,[[-31.84,39.63],[-29.56,39.63],[-29.56,45.11],[-31.84,45.11]]],[61,"304","B","Descoberta","entre-torres",0,"PCD",5.49,2.29,[[-29.54,39.63],[-27.25,39.63],[-27.25,45.11],[-29.54,45.11]]],[62,"204","B","Descoberta","entre-torres",0,"PCD",5.49,2.29,[[-26.03,39.63],[-23.74,39.63],[-23.74,45.11],[-26.03,45.11]]],[63,"803","B","Descoberta","entre-torres",0,"Idoso",4.49,2.29,[[-22.19,39.63],[-19.9,39.63],[-19.9,44.12],[-22.19,44.12]]],[64,"904","B","Descoberta","entre-torres",0,"Idoso",4.49,2.28,[[-19.88,39.63],[-17.6,39.63],[-17.6,44.12],[-19.88,44.12]]],[65,"209","B","Descoberta","entre-torres",0,"Idoso",4.49,2.29,[[-17.58,39.63],[-15.29,39.63],[-15.29,44.12],[-17.58,44.12]]],[66,"503","B","Descoberta","entre-torres",0,"Idoso",4.49,2.28,[[-15.28,39.63],[-13.0,39.63],[-13.0,44.12],[-15.28,44.12]]],[67,"806","B","Descoberta","entre-torres",0,"Idoso",4.49,2.29,[[-12.98,39.63],[-10.69,39.63],[-10.69,44.12],[-12.98,44.12]]],[68,"303","B","Descoberta","entre-torres",0,"",4.49,2.29,[[-10.68,39.63],[-8.39,39.63],[-8.39,44.12],[-10.68,44.12]]],[69,"507","B","Descoberta","entre-torres",0,"",4.49,2.29,[[-8.37,39.63],[-6.08,39.63],[-6.08,44.12],[-8.37,44.12]]],[70,"606","B","Descoberta","entre-torres",0,"",4.49,2.28,[[-6.07,39.63],[-3.79,39.63],[-3.79,44.12],[-6.07,44.12]]],[71,"305","B","Descoberta","entre-torres",0,"",4.49,2.29,[[-3.77,39.63],[-1.48,39.63],[-1.48,44.12],[-3.77,44.12]]],[72,"407","B","Descoberta","entre-torres",0,"",4.49,2.28,[[-1.47,39.63],[0.82,39.63],[0.82,44.12],[-1.47,44.12]]],[73,"306","A","Descoberta","entre-torres",0,"",4.49,2.29,[[0.83,39.63],[3.12,39.63],[3.12,44.12],[0.83,44.12]]],[74,"205","A","Descoberta","entre-torres",0,"",4.49,2.29,[[3.14,39.63],[5.43,39.63],[5.43,44.12],[3.14,44.12]]],[75,"301","B","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,39.73],[11.22,39.73],[11.22,42.0],[6.74,42.0]]],[76,"202","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,42.02],[11.22,42.02],[11.22,44.31],[6.74,44.31]]],[77,"1010","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,44.33],[11.22,44.33],[11.22,46.61],[6.74,46.61]]],[78,"1008","B","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,46.83],[11.22,46.83],[11.22,49.11],[6.74,49.11]]],[79,"201","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,49.13],[11.22,49.13],[11.22,51.41],[6.74,51.41]]],[80,"1009","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,51.43],[11.22,51.43],[11.22,53.72],[6.74,53.72]]],[81,"1007","A","Semicoberta","garagem-lateral",0,"",4.48,2.27,[[6.74,53.94],[11.22,53.94],[11.22,56.21],[6.74,56.21]]],[82,"1003","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,56.23],[11.22,56.23],[11.22,58.52],[6.74,58.52]]],[83,"1006","A","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,58.54],[11.22,58.54],[11.22,60.82],[6.74,60.82]]],[84,"1005","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,61.03],[11.22,61.03],[11.22,63.31],[6.74,63.31]]],[85,"1007","B","Semicoberta","garagem-lateral",0,"",4.48,2.28,[[6.74,63.33],[11.22,63.33],[11.22,65.62],[6.74,65.62]]],[86,"1010","B","Semicoberta","garagem-lateral",0,"",4.48,2.58,[[6.74,65.64],[11.22,65.64],[11.22,68.22],[6.74,68.22]]],[87,"110","A","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,20.4],[20.71,20.4],[20.71,22.69],[16.25,22.69]]],[88,"103","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,22.71],[20.71,22.71],[20.71,24.99],[16.25,24.99]]],[89,"702","A","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,29.02],[20.71,29.02],[20.71,31.3],[16.25,31.3]]],[90,"902","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,31.51],[20.71,31.51],[20.71,33.8],[16.25,33.8]]],[91,"105","B","Coberta","garagem-terreo",0,"",4.47,2.27,[[16.25,33.82],[20.71,33.82],[20.71,36.09],[16.25,36.09]]],[92,"601","A","Coberta","garagem-terreo",0,"",4.47,2.29,[[16.25,36.11],[20.71,36.11],[20.71,38.41],[16.25,38.41]]],[93,"105","A","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,38.62],[20.71,38.62],[20.71,40.9],[16.25,40.9]]],[94,"101","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,40.92],[20.71,40.92],[20.71,43.21],[16.25,43.21]]],[95,"1001","B","Coberta","garagem-terreo",0,"",4.47,2.27,[[16.25,43.23],[20.71,43.23],[20.71,45.5],[16.25,45.5]]],[96,"106","A","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,46.82],[20.71,46.82],[20.71,49.11],[16.25,49.11]]],[97,"103","A","Coberta","garagem-terreo",0,"",4.47,2.27,[[16.25,49.13],[20.71,49.13],[20.71,51.4],[16.25,51.4]]],[98,"1001","A","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,51.42],[20.71,51.42],[20.71,53.7],[16.25,53.7]]],[99,"401","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,53.93],[20.71,53.93],[20.71,56.21],[16.25,56.21]]],[100,"701","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,56.23],[20.71,56.23],[20.71,58.52],[16.25,58.52]]],[101,"104","A","Coberta","garagem-terreo",0,"",4.47,2.27,[[16.25,58.54],[20.71,58.54],[20.71,60.81],[16.25,60.81]]],[102,"702","B","Coberta","garagem-terreo",0,"",4.47,2.27,[[16.25,61.04],[20.71,61.04],[20.71,63.31],[16.25,63.31]]],[103,"502","B","Coberta","garagem-terreo",0,"",4.47,2.28,[[16.25,63.33],[20.71,63.33],[20.71,65.61],[16.25,65.61]]],[104,"106","B","Coberta","garagem-terreo",0,"",4.47,2.58,[[16.25,65.63],[20.71,65.63],[20.71,68.22],[16.25,68.22]]],[105,"802","B","Coberta","garagem-terreo",0,"",5.49,2.28,[[20.73,22.71],[26.23,22.71],[26.23,24.99],[20.73,24.99]]],[106,"501","A","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,29.02],[25.23,29.02],[25.23,31.3],[20.73,31.3]]],[107,"902","A","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,31.51],[25.23,31.51],[25.23,33.8],[20.73,33.8]]],[108,"109","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[20.73,33.82],[25.23,33.82],[25.23,36.09],[20.73,36.09]]],[109,"108","A","Coberta","garagem-terreo",0,"",4.49,2.29,[[20.73,36.11],[25.23,36.11],[25.23,38.41],[20.73,38.41]]],[110,"107","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,38.62],[25.23,38.62],[25.23,40.9],[20.73,40.9]]],[111,"110","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,40.92],[25.23,40.92],[25.23,43.21],[20.73,43.21]]],[112,"1002","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[20.73,43.23],[25.23,43.23],[25.23,45.5],[20.73,45.5]]],[113,"502","A","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,46.82],[25.23,46.82],[25.23,49.11],[20.73,49.11]]],[114,"107","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[20.73,49.13],[25.23,49.13],[25.23,51.4],[20.73,51.4]]],[115,"901","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,51.42],[25.23,51.42],[25.23,53.7],[20.73,53.7]]],[116,"501","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,53.93],[25.23,53.93],[25.23,56.21],[20.73,56.21]]],[117,"801","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[20.73,56.23],[25.23,56.23],[25.23,58.52],[20.73,58.52]]],[118,"102","B","Coberta","garagem-terreo",0,"",4.49,2.27,[[20.73,58.54],[25.23,58.54],[25.23,60.81],[20.73,60.81]]],[119,"1002","B","Coberta","garagem-terreo",0,"Utilitário",4.79,2.39,[[21.79,65.71],[25.17,62.31],[26.86,64.0],[23.49,67.39]]],[120,"901","A","Coberta","garagem-terreo",0,"",5.49,2.3,[[26.88,24.93],[28.6,23.41],[32.23,27.53],[30.51,29.05]]],[121,"701","A","Coberta","garagem-terreo",0,"",4.49,2.28,[[30.24,31.51],[34.73,31.51],[34.73,33.8],[30.24,33.8]]],[122,"602","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[30.24,33.82],[34.73,33.82],[34.73,36.09],[30.24,36.09]]],[123,"101","A","Coberta","garagem-terreo",0,"",4.49,2.29,[[30.24,36.11],[34.73,36.11],[34.73,38.41],[30.24,38.41]]],[124,"602","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[30.24,38.62],[34.73,38.62],[34.73,40.9],[30.24,40.9]]],[125,"109","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[30.24,46.82],[34.73,46.82],[34.73,49.11],[30.24,49.11]]],[126,"802","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[30.24,49.13],[34.73,49.13],[34.73,51.4],[30.24,51.4]]],[127,"402","A","Coberta","garagem-terreo",0,"",4.49,2.28,[[30.24,51.42],[34.73,51.42],[34.73,53.7],[30.24,53.7]]],[128,"402","B","Coberta","garagem-terreo",0,"",4.49,2.28,[[30.24,53.93],[34.73,53.93],[34.73,56.21],[30.24,56.21]]],[129,"601","B","Coberta","garagem-terreo",0,"Utilitário",4.79,2.38,[[34.75,40.2],[34.75,35.41],[37.13,35.41],[37.13,40.2]]],[130,"801","A","Coberta","garagem-terreo",0,"",4.49,2.27,[[37.15,40.2],[37.15,35.71],[39.43,35.71],[39.43,40.2]]],[131,"102","A","Coberta","garagem-terreo",0,"Utilitário",4.78,2.38,[[39.35,41.62],[44.13,41.62],[44.13,44.0],[39.35,44.0]]],[132,"108","B","Coberta","garagem-terreo",0,"Utilitário",4.78,2.38,[[39.35,44.02],[44.13,44.02],[44.13,46.4],[39.35,46.4]]],[133,"1004","A","Semicoberta","garagem-fundo",0,"",4.48,2.28,[[34.75,46.58],[37.03,46.58],[37.03,51.06],[34.75,51.06]]],[134,"202","A","Semicoberta","garagem-fundo",0,"",4.48,2.27,[[37.05,46.58],[39.33,46.58],[39.33,51.06],[37.05,51.06]]],[135,"207","B","Descoberta","garagem-2pav",1,"",4.49,2.29,[[10.13,9.07],[11.85,7.55],[14.82,10.91],[13.1,12.43]]],[136,"307","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,12.49],[13.06,12.49],[13.06,14.78],[8.59,14.78]]],[137,"307","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,14.8],[13.06,14.8],[13.06,17.08],[8.59,17.08]]],[138,"504","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,17.1],[13.06,17.1],[13.06,19.36],[8.59,19.36]]],[139,"204","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,19.39],[13.06,19.39],[13.06,21.68],[8.59,21.68]]],[140,"506","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,21.7],[13.06,21.7],[13.06,23.98],[8.59,23.98]]],[141,"604","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,24.0],[13.06,24.0],[13.06,26.27],[8.59,26.27]]],[142,"206","A","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,26.29],[13.06,26.29],[13.06,28.57],[8.59,28.57]]],[143,"809","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,28.59],[13.06,28.59],[13.06,30.88],[8.59,30.88]]],[144,"407","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,30.9],[13.06,30.9],[13.06,33.17],[8.59,33.17]]],[145,"607","A","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,33.19],[13.06,33.19],[13.06,35.47],[8.59,35.47]]],[146,"409","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,35.49],[13.06,35.49],[13.06,37.78],[8.59,37.78]]],[147,"210","B","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,37.8],[13.06,37.8],[13.06,40.07],[8.59,40.07]]],[148,"907","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,40.09],[13.06,40.09],[13.06,42.37],[8.59,42.37]]],[149,"510","B","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,42.39],[13.06,42.39],[13.06,44.68],[8.59,44.68]]],[150,"304","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,44.7],[13.06,44.7],[13.06,46.97],[8.59,46.97]]],[151,"505","A","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,46.99],[13.06,46.99],[13.06,49.27],[8.59,49.27]]],[152,"509","B","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,49.29],[13.06,49.29],[13.06,51.58],[8.59,51.58]]],[153,"208","B","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,51.6],[13.06,51.6],[13.06,53.87],[8.59,53.87]]],[154,"805","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,53.89],[13.06,53.89],[13.06,56.17],[8.59,56.17]]],[155,"305","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,56.19],[13.06,56.19],[13.06,58.48],[8.59,58.48]]],[156,"1008","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[8.59,58.5],[13.06,58.5],[13.06,60.77],[8.59,60.77]]],[157,"205","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[8.59,60.79],[13.06,60.79],[13.06,63.07],[8.59,63.07]]],[158,"906","A","Descoberta","garagem-2pav",1,"",4.47,2.29,[[8.59,63.09],[13.06,63.09],[13.06,65.38],[8.59,65.38]]],[159,"503","A","Descoberta","garagem-2pav",1,"",4.47,2.56,[[8.59,65.4],[13.06,65.4],[13.06,67.97],[8.59,67.97]]],[160,"603","B","Descoberta","garagem-2pav",1,"",4.48,2.29,[[18.09,25.28],[18.09,22.99],[22.58,22.99],[22.58,25.28]]],[161,"203","A","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,27.58],[18.09,25.3],[22.58,25.3],[22.58,27.58]]],[162,"509","A","Descoberta","garagem-2pav",1,"",4.48,2.27,[[18.09,29.86],[18.09,27.6],[22.58,27.6],[22.58,29.86]]],[163,"707","A","Descoberta","garagem-2pav",1,"",4.48,2.29,[[18.09,32.18],[18.09,29.89],[22.58,29.89],[22.58,32.18]]],[164,"210","A","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,34.48],[18.09,32.2],[22.58,32.2],[22.58,34.48]]],[165,"609","A","Descoberta","garagem-2pav",1,"",4.48,2.27,[[18.09,36.77],[18.09,34.5],[22.58,34.5],[22.58,36.77]]],[166,"905","B","Descoberta","garagem-2pav",1,"",4.48,2.29,[[18.09,39.08],[18.09,36.79],[22.58,36.79],[22.58,39.08]]],[167,"608","B","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,41.38],[18.09,39.1],[22.58,39.1],[22.58,41.38]]],[168,"706","B","Descoberta","garagem-2pav",1,"",4.48,2.26,[[18.09,43.67],[18.09,41.4],[22.58,41.4],[22.58,43.67]]],[169,"710","B","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,50.31],[18.09,48.04],[22.58,48.04],[22.58,50.31]]],[170,"810","B","Descoberta","garagem-2pav",1,"",4.48,2.29,[[18.09,52.62],[18.09,50.34],[22.58,50.34],[22.58,52.62]]],[171,"809","B","Descoberta","garagem-2pav",1,"",4.48,2.27,[[18.09,54.91],[18.09,52.65],[22.58,52.65],[22.58,54.91]]],[172,"206","B","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,57.21],[18.09,54.94],[22.58,54.94],[22.58,57.21]]],[173,"303","A","Descoberta","garagem-2pav",1,"",4.48,2.29,[[18.09,59.53],[18.09,57.24],[22.58,57.24],[22.58,59.53]]],[174,"508","A","Descoberta","garagem-2pav",1,"",4.48,2.27,[[18.09,61.81],[18.09,59.55],[22.58,59.55],[22.58,61.81]]],[175,"207","A","Descoberta","garagem-2pav",1,"",4.48,2.28,[[18.09,64.11],[18.09,61.84],[22.58,61.84],[22.58,64.11]]],[176,"406","B","Descoberta","garagem-2pav",1,"",4.48,2.59,[[18.09,66.73],[18.09,64.14],[22.58,64.14],[22.58,66.73]]],[177,"703","B","Descoberta","garagem-2pav",1,"",4.46,2.27,[[22.6,27.6],[27.06,27.6],[27.06,29.86],[22.6,29.86]]],[178,"508","B","Descoberta","garagem-2pav",1,"",4.46,2.29,[[22.6,29.89],[27.06,29.89],[27.06,32.18],[22.6,32.18]]],[179,"804","A","Descoberta","garagem-2pav",1,"",4.46,2.28,[[22.6,32.2],[27.06,32.2],[27.06,34.48],[22.6,34.48]]],[180,"704","B","Descoberta","garagem-2pav",1,"",4.46,2.27,[[22.6,34.5],[27.06,34.5],[27.06,36.77],[22.6,36.77]]],[181,"310","B","Descoberta","garagem-2pav",1,"",4.46,2.29,[[22.6,36.79],[27.06,36.79],[27.06,39.08],[22.6,39.08]]],[182,"308","B","Descoberta","garagem-2pav",1,"",4.46,2.28,[[22.6,39.1],[27.06,39.1],[27.06,41.38],[22.6,41.38]]],[183,"1004","B","Descoberta","garagem-2pav",1,"",4.46,2.26,[[22.6,41.4],[27.06,41.4],[27.06,43.67],[22.6,43.67]]],[184,"803","A","Descoberta","garagem-2pav",1,"",4.46,2.28,[[22.6,48.04],[27.06,48.04],[27.06,50.31],[22.6,50.31]]],[185,"505","B","Descoberta","garagem-2pav",1,"",4.46,2.29,[[22.6,50.34],[27.06,50.34],[27.06,52.62],[22.6,52.62]]],[186,"707","B","Descoberta","garagem-2pav",1,"",4.46,2.27,[[22.6,52.65],[27.06,52.65],[27.06,54.91],[22.6,54.91]]],[187,"605","A","Descoberta","garagem-2pav",1,"",4.46,2.28,[[22.6,54.94],[27.06,54.94],[27.06,57.21],[22.6,57.21]]],[188,"306","B","Descoberta","garagem-2pav",1,"",4.5,2.29,[[22.79,59.46],[26.8,57.41],[27.84,59.45],[23.83,61.5]]],[189,"805","A","Descoberta","garagem-2pav",1,"",4.48,2.59,[[24.87,62.6],[28.04,59.43],[29.87,61.26],[26.7,64.42]]],[190,"708","B","Descoberta","garagem-2pav",1,"",4.48,2.29,[[32.09,35.97],[32.09,33.68],[36.57,33.68],[36.57,35.97]]],[191,"903","B","Descoberta","garagem-2pav",1,"",4.48,2.28,[[32.09,38.27],[32.09,35.99],[36.57,35.99],[36.57,38.27]]],[192,"903","A","Descoberta","garagem-2pav",1,"",4.48,2.27,[[32.09,40.56],[32.09,38.3],[36.57,38.3],[36.57,40.56]]],[193,"510","A","Descoberta","garagem-2pav",1,"",4.48,2.27,[[32.09,47.46],[32.09,45.2],[36.57,45.2],[36.57,47.46]]],[194,"908","A","Descoberta","garagem-2pav",1,"",4.48,2.29,[[32.09,49.77],[32.09,47.48],[36.57,47.48],[36.57,49.77]]],[195,"705","A","Descoberta","garagem-2pav",1,"",4.48,2.28,[[32.09,52.07],[32.09,49.8],[36.57,49.8],[36.57,52.07]]],[196,"807","B","Descoberta","garagem-2pav",1,"",4.48,2.27,[[32.09,54.36],[32.09,52.1],[36.57,52.1],[36.57,54.36]]],[197,"309","B","Descoberta","garagem-2pav",1,"",4.46,2.28,[[37.0,35.89],[39.28,35.89],[39.28,40.35],[37.0,40.35]]],[198,"209","A","Descoberta","garagem-2pav",1,"",4.47,2.28,[[39.34,40.65],[43.82,40.65],[43.82,42.93],[39.34,42.93]]],[199,"808","B","Descoberta","garagem-2pav",1,"",4.47,2.28,[[39.34,42.95],[43.82,42.95],[43.82,45.23],[39.34,45.23]]],[200,"208","A","Descoberta","garagem-2pav",1,"",4.47,2.27,[[36.91,45.25],[39.17,45.25],[39.17,49.73],[36.91,49.73]]]],"extras":[["moto-visitante","MV03",0,[[16.25,18.41],[18.22,18.41],[18.22,19.38],[16.25,19.38]]],["moto-visitante","MV04",0,[[16.25,19.4],[18.22,19.4],[18.22,20.38],[16.25,20.38]]],["moto","M02",0,[[30.24,29.32],[32.23,29.32],[32.23,30.3],[30.24,30.3]]],["moto","M03",0,[[30.24,30.32],[32.23,30.32],[32.23,31.3],[30.24,31.3]]],["moto-visitante","MV05",0,[[39.45,38.22],[40.43,38.22],[40.43,40.2],[39.45,40.2]]],["moto-visitante","MV06",0,[[40.45,38.22],[41.43,38.22],[41.43,40.2],[40.45,40.2]]],["moto","M06",0,[[41.56,40.49],[43.53,40.49],[43.53,41.47],[41.56,41.47]]],["moto","M04",0,[[30.24,56.23],[32.23,56.23],[32.23,57.21],[30.24,57.21]]],["moto","M05",0,[[30.24,57.23],[32.23,57.23],[32.23,58.22],[30.24,58.22]]],["moto","M07",0,[[20.73,61.04],[22.73,61.04],[22.73,62.02],[20.73,62.02]]],["moto","M08",0,[[20.73,62.04],[22.73,62.04],[22.73,63.01],[20.73,63.01]]],["moto","M09",0,[[21.57,64.51],[22.97,63.12],[23.66,63.81],[22.26,65.21]]],["moto","M01",0,[[4.45,32.63],[5.42,32.63],[5.42,34.6],[4.45,34.6]]],["pcd-visitante","PCD",0,[[-40.48,-8.63],[-38.2,-8.63],[-38.2,-3.14],[-40.48,-3.14]]],["visitante","VISIT.",0,[[-38.18,-7.28],[-35.9,-7.28],[-35.9,-2.79],[-38.18,-2.79]]],["visitante","VISIT.",0,[[-35.88,-7.28],[-33.59,-7.28],[-33.59,-2.79],[-35.88,-2.79]]],["visitante","VISIT.",0,[[-33.58,-7.28],[-31.29,-7.28],[-31.29,-2.79],[-33.58,-2.79]]],["visitante","VISIT.",0,[[-31.27,-7.28],[-28.99,-7.28],[-28.99,-2.79],[-31.27,-2.79]]],["visitante","VISIT.",0,[[-27.57,-7.28],[-25.29,-7.28],[-25.29,-2.79],[-27.57,-2.79]]],["visitante","VISIT.",0,[[-25.27,-7.28],[-22.97,-7.28],[-22.97,-2.79],[-25.27,-2.79]]],["visitante","VISIT.",0,[[-22.95,-7.28],[-20.67,-7.28],[-20.67,-2.79],[-22.95,-2.79]]],["visitante","VISIT.",0,[[-20.65,-7.28],[-18.37,-7.28],[-18.37,-2.79],[-20.65,-2.79]]],["visitante","VISIT.",0,[[-18.36,-7.28],[-16.07,-7.28],[-16.07,-2.79],[-18.36,-2.79]]],["moto-visitante","MV01",0,[[6.08,7.39],[8.07,7.39],[8.07,8.37],[6.08,8.37]]],["moto-visitante","MV02",0,[[6.08,8.39],[8.07,8.39],[8.07,9.37],[6.08,9.37]]],["moto","M11",1,[[14.26,8.76],[14.99,8.11],[16.31,9.59],[15.57,10.24]]],["moto","M10",1,[[13.51,9.42],[14.25,8.77],[15.56,10.24],[14.82,10.9]]],["bike","B95",1,[[18.09,20.49],[19.97,20.49],[19.97,21.17],[18.09,21.17]]],["bike","B96",1,[[18.09,21.19],[19.97,21.19],[19.97,21.87],[18.09,21.87]]],["moto","M14",1,[[18.09,21.89],[20.07,21.89],[20.07,22.87],[18.09,22.87]]],["bike","B97",1,[[22.6,25.69],[23.27,25.69],[23.27,27.58],[22.6,27.58]]],["bike","B98",1,[[23.29,25.69],[23.97,25.69],[23.97,27.58],[23.29,27.58]]],["bike","B99",1,[[23.99,25.69],[24.67,25.69],[24.67,27.58],[23.99,27.58]]],["bike","B100",1,[[24.69,26.9],[26.57,26.9],[26.57,27.58],[24.69,27.58]]],["moto","M15",1,[[32.26,29.08],[32.99,28.43],[34.31,29.92],[33.58,30.57]]],["moto","M16",1,[[32.64,30.69],[34.62,30.69],[34.62,31.67],[32.64,31.67]]],["moto","M17",1,[[32.64,31.69],[34.62,31.69],[34.62,32.67],[32.64,32.67]]],["moto","M18",1,[[32.64,32.69],[34.62,32.69],[34.62,33.66],[32.64,33.66]]],["moto","M19",1,[[32.09,54.38],[34.07,54.38],[34.07,55.37],[32.09,55.37]]],["moto","M20",1,[[32.09,55.4],[34.07,55.4],[34.07,56.36],[32.09,56.36]]],["moto","M13",1,[[20.6,66.98],[22.58,66.98],[22.58,67.94],[20.6,67.94]]],["moto","M12",1,[[18.09,67.0],[20.07,67.0],[20.07,67.97],[18.09,67.97]]]],"deck":[[8.44,7.23],[14.41,7.23],[20.45,14.24],[18.19,16.23],[26.01,25.05],[28.26,23.06],[37.13,32.89],[37.13,35.73],[39.66,35.73],[44.13,40.77],[44.13,47.1],[41.38,49.88],[37.04,49.88],[37.04,54.25],[23.01,68.37],[8.44,68.37]],"ramp":[[20.45,14.24],[18.19,16.23],[26.01,25.05],[28.26,23.06]],"walls":[[14.42,7.22,47.11,44.11],[47.11,44.11,23.0,68.36],[23.0,68.36,3.61,68.36]],"boundary":[[0.22,-8.64],[14.42,7.22]]}</script>
+<script type="application/json" id="lazer">{"club":[[-6.48,-14.68],[-33.03,-15.34],[-34.67,-25.91],[-34.67,-31.65],[-30.32,-31.65],[-25.43,-36.0]],"patio":[[-14.0,-25.09],[-14.0,-19.93],[-18.76,-19.93],[-18.76,-25.09]],"pool":[[-38.77,-35.18],[-40.73,-22.47],[-45.98,-22.63],[-45.98,-23.29],[-41.64,-35.18]],"kids":[[-41.72,-19.6],[-41.72,-15.83],[-47.87,-15.83],[-47.87,-19.6]],"loungers":[[-38.36,-28.37],[-38.36,-27.39],[-38.36,-26.41],[-38.36,-25.42],[-38.36,-24.44]],"palms":[[-33.6,-34.11],[-37.29,-38.21],[-49.18,-31.65],[-46.31,-12.79]],"apoio":[[-36.47,-16.16],[-36.47,-9.51],[-40.49,-9.51],[-40.49,-13.45],[-38.93,-13.45],[-38.93,-16.16]],"lixo":[[-42.62,-13.45],[-42.62,-9.51],[-48.93,-9.51],[-48.93,-13.45]],"escolar":[[-43.11,-9.27],[-43.11,-7.3],[-49.75,-7.3],[-49.75,-9.27]],"gas":[[-42.87,-6.48],[-42.87,-2.79],[-46.47,-2.79],[-46.47,-6.48]],"guarita":[[-45.65,3.36],[-45.65,9.76],[-50.41,9.76],[-50.41,3.36]],"entrada":[[-42.87,-2.54],[-42.87,3.2],[-50.82,3.2],[-50.82,-2.54]],"court":[[-19.56,-13.6],[-6.32,-13.6],[-6.32,-7.33],[-19.56,-7.33]],"play":[[-36.4,-15.0],[-29.4,-15.0],[-29.4,-7.8],[-36.4,-7.8]],"garden_ne":[[-6.3,-13.6],[-4.18,-13.6],[1.39,-7.33],[-6.3,-7.33]],"trees":[[-21.9,-8.7],[-26.5,-8.7],[-30.3,-8.6],[-34.2,-8.6]],"wall":[[-50.57,-2.79],[-50.57,-6.23],[-50.0,-12.79],[-48.77,-19.35],[-47.13,-26.32],[-44.67,-32.47],[-41.39,-37.8],[-38.52,-43.13],[-36.26,-49.69]],"corner":[-36.26,-49.69],"zone":[[1.39,-7.33],[-41.7,-7.33],[-41.7,-2.54],[-50.57,-2.54],[-50.57,-6.23],[-50.0,-12.79],[-48.77,-19.35],[-47.13,-26.32],[-44.67,-32.47],[-41.39,-37.8],[-38.52,-43.13],[-36.26,-49.69]],"curb":[[-52.9,72],[-52.9,15],[-52.46,-1.31],[-51.8,-13.45],[-50.25,-19.85],[-48.69,-26.73],[-46.56,-32.56],[-42.87,-38.38],[-39.91,-43.63],[-36.47,-50.5],[-30.5,-62.4],[-25.0,-74]],"street":[[-52.9,72],[-52.9,15],[-52.46,-1.31],[-51.8,-13.45],[-50.25,-19.85],[-48.69,-26.73],[-46.56,-32.56],[-42.87,-38.38],[-39.91,-43.63],[-36.47,-50.5],[-30.5,-62.4],[-25.0,-74],[-33.13,-77.86],[-38.59,-66.35],[-44.52,-54.53],[-47.87,-47.83],[-50.58,-43.01],[-54.61,-36.58],[-57.33,-29.24],[-59.01,-21.9],[-60.74,-14.52],[-61.45,-1.66],[-61.9,14.95],[-61.9,72.0]],"walk":[[-50.57,72],[-50.57,-6.23],[-50.0,-12.79],[-48.77,-19.35],[-47.13,-26.32],[-44.67,-32.47],[-41.39,-37.8],[-38.52,-43.13],[-36.26,-49.69],[-36.47,-50.5],[-39.91,-43.63],[-42.87,-38.38],[-46.56,-32.56],[-48.69,-26.73],[-50.25,-19.85],[-51.8,-13.45],[-52.46,-1.31],[-52.9,15],[-52.9,72]],"track":[[-47.01,12.0],[-47.16,13.28],[-47.24,14.55],[-47.24,15.82],[-47.14,17.1],[-46.98,18.38],[-46.78,19.65],[-46.56,20.93],[-46.37,22.2],[-46.22,23.48],[-46.15,24.75],[-46.17,26.02],[-46.27,27.3],[-46.44,28.57],[-46.65,29.85],[-46.86,31.12],[-47.05,32.4],[-47.19,33.67],[-47.25,34.95],[-47.22,36.23],[-47.11,37.5],[-46.94,38.77],[-46.73,40.05],[-46.51,41.33],[-46.33,42.6],[-46.2,43.88],[-46.15,45.15],[-46.19,46.42],[-46.3,47.7],[-46.48,48.98],[-46.7,50.25],[-46.91,51.52],[-47.09,52.8],[-47.21,54.08],[-47.25,55.35],[-47.2,56.62],[-47.08,57.9],[-46.89,59.17],[-46.68,60.45],[-46.47,61.73],[-46.29,63.0],[-49.8,63.0],[-49.75,63.4],[-49.59,63.77],[-49.35,64.1],[-49.02,64.34],[-48.65,64.5],[-48.25,64.55],[-47.85,64.5],[-47.48,64.34],[-47.15,64.1],[-46.91,63.77],[-46.75,63.4],[-46.7,63.0],[-49.34,63.0],[-49.26,61.73],[-49.26,60.45],[-49.35,59.17],[-49.52,57.9],[-49.72,56.62],[-49.94,55.35],[-50.13,54.08],[-50.28,52.8],[-50.35,51.52],[-50.33,50.25],[-50.23,48.98],[-50.06,47.7],[-49.85,46.42],[-49.64,45.15],[-49.45,43.88],[-49.31,42.6],[-49.25,41.33],[-49.28,40.05],[-49.39,38.77],[-49.56,37.5],[-49.77,36.23],[-49.99,34.95],[-50.17,33.67],[-50.3,32.4],[-50.35,31.12],[-50.31,29.85],[-50.2,28.58],[-50.02,27.3],[-49.8,26.02],[-49.59,24.75],[-49.41,23.48],[-49.29,22.2],[-49.25,20.92],[-49.3,19.65],[-49.42,18.38],[-49.61,17.1],[-49.82,15.83],[-50.03,14.55],[-50.21,13.27],[-50.32,12.0],[-46.7,12.0],[-46.75,11.6],[-46.91,11.22],[-47.15,10.9],[-47.48,10.66],[-47.85,10.5],[-48.25,10.45],[-48.65,10.5],[-49.02,10.66],[-49.35,10.9],[-49.59,11.22],[-49.75,11.6],[-49.8,12.0]],"umbrellas":[[-16.8,66.3],[-20.5,66.3],[-24.2,66.3],[-27.9,66.3],[-16.4,-22.5]]}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const TW={A:{name:'Pitanga',full:'Torre A – Pitanga',v:'--a'},B:{name:'Acerola',full:'Torre B – Acerola',v:'--b'}};
+const SEC={'patio-a':'Pátio descoberto · Torre A / lazer','entre-torres':'Pátio descoberto · entre as torres','garagem-lateral':'Edifício-garagem · térreo, faixa lateral','garagem-fundo':'Edifício-garagem · térreo, fundo','garagem-terreo':'Edifício-garagem · térreo','garagem-2pav':'Edifício-garagem · 2º pavimento (cobertura)'};
+const spots=D.spots.map(a=>({n:a[0],apto:a[1],t:a[2],tipo:a[3],sec:a[4],lv:a[5],marks:a[6]?a[6].split('|'):[],L:a[7],W:a[8],poly:a[9]}));
+const byN=new Map(spots.map(s=>[s.n,s]));
+const byU=new Map(spots.map(s=>[s.t+s.apto,s]));
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>v.toFixed(2).replace('.',',');
+const dims=s=>fmt(s.W>=2.35&&s.W<2.45?2.40:s.W>=2.5?Math.round(s.W*20)/20:2.30)+' × '+fmt(Math.round(s.L*10)/10)+' m';
+const unitTxt=s=>'Apto '+s.apto+' · '+TW[s.t].full;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const st={sel:null,tw:{A:true,B:true},tp:{Coberta:true,Semicoberta:true,Descoberta:true},deck:'solid',towers:true};
+const match=s=>st.tw[s.t]&&st.tp[s.tipo];
+let three=null;
+
+/* ---------- chips (legend + filters) ---------- */
+const cnt=(k,v)=>spots.filter(s=>s[k]===v).length;
+const chipsEl=document.getElementById('chips');
+chipsEl.innerHTML=[['tw','A','Torre A – Pitanga','var(--a)'],['tw','B','Torre B – Acerola','var(--b)']].map(([g,k,l,c])=>`<button class="chip" data-g="${g}" data-k="${k}" aria-pressed="true"><i class="sw" style="--c:${c}"></i>${l} <small>${cnt('t',k)}</small></button>`).join('')+['Coberta','Semicoberta','Descoberta'].map(k=>`<button class="chip" data-g="tp" data-k="${k}" aria-pressed="true">${k} <small>${cnt('tipo',k)}</small></button>`).join('');
+chipsEl.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const g=b.dataset.g,k=b.dataset.k;st[g][k]=!st[g][k];b.setAttribute('aria-pressed',st[g][k]);applyFilter();});
+
+/* ---------- tower grids ---------- */
+const gridsEl=document.getElementById('grids');
+gridsEl.innerHTML=['A','B'].map(t=>{
+  const ss=spots.filter(s=>s.t===t);const c=k=>ss.filter(s=>s.tipo===k).length;
+  let h=`<div class="tw"><h3><i class="sw" style="--c:var(${TW[t].v})"></i>${TW[t].full} <small>${c('Coberta')} cobertas · ${c('Semicoberta')} semi · ${c('Descoberta')} descobertas</small></h3><div class="g" role="grid" aria-label="${TW[t].full}: andares e vagas"><span></span>`;
+  for(let u=1;u<=10;u++)h+=`<span class="hd">${String(u).padStart(2,'0')}</span>`;
+  for(let f=10;f>=1;f--){h+=`<span class="fl">${f}º</span>`;for(let u=1;u<=10;u++){const ap=String(f*100+u);const s=byU.get(t+ap);const cl=s.tipo==='Coberta'?'cob':s.tipo==='Semicoberta'?'semi':'desc';h+=`<button class="cell ${t} ${cl}${s.marks.includes('PCD')?' pcd':''}" data-n="${s.n}" title="Apto ${ap} → vaga ${s.n} (${s.tipo.toLowerCase()})" aria-label="Apartamento ${ap}, ${TW[t].full}: vaga ${s.n}, ${s.tipo}">${s.n}</button>`;}}
+  return h+'</div></div>';
+}).join('');
+{const ex=[];const grp=s=>{const a=+s.apto,f=Math.floor(a/100),u=a%100;return f===1?'1':(u<=2?'12':(f===10?'10':'x'));};
+ spots.forEach(s=>{const g=grp(s);if((g==='1'&&s.tipo!=='Coberta')||(g==='10'&&s.tipo!=='Semicoberta'))ex.push(`${s.t}${s.apto} (vaga ${s.n}${s.marks.includes('PCD')?', PCD':''})`);});
+ const semi12=spots.filter(s=>grp(s)==='12'&&s.tipo==='Semicoberta').length;
+ document.getElementById('padrao').textContent=`Padrão da distribuição: o 1º andar e os finais 01 e 02 ficaram com as cobertas (${semi12} desses finais, do 2º ao 4º andar, com semicobertas); o 10º andar, com as semicobertas; os demais apartamentos, com descobertas. Exceções: ${ex.join(', ')}.`;}
+gridsEl.addEventListener('click',e=>{const b=e.target.closest('.cell');if(b)select(+b.dataset.n,{fly:true});});
+
+/* ---------- table ---------- */
+const tb=document.querySelector('#t tbody');
+const rowHtml=s=>`<tr data-n="${s.n}"><td class="n" data-l="Vaga">${s.n}</td><td data-l="Unidade"><span class="dot" style="--c:var(${TW[s.t].v})"></span>Apto ${esc(s.apto)} · ${TW[s.t].full}</td><td data-l="Tipo">${s.tipo}${s.marks.map(m=>`<span class="tag">${m}</span>`).join('')}</td><td data-l="Local">${SEC[s.sec]}</td><td data-l="Medidas" style="white-space:nowrap">${dims(s)}</td></tr>`;
+function renderTable(){
+  const q=document.getElementById('tq').value.trim().toLowerCase();
+  let ss=spots.slice();
+  if(document.getElementById('ord').value==='unid')ss.sort((a,b)=>a.t.localeCompare(b.t)||(+a.apto)-(+b.apto));
+  if(q)ss=ss.filter(s=>[s.n,'apto '+s.apto,s.t+s.apto,s.t+' '+s.apto,TW[s.t].full,s.tipo,SEC[s.sec],s.marks.join(' ')].join(' | ').toLowerCase().includes(q));
+  tb.innerHTML=ss.map(rowHtml).join('')||'<tr><td colspan="5">Nenhuma vaga encontrada.</td></tr>';
+  markRow();
+}
+function markRow(){tb.querySelectorAll('tr.on').forEach(r=>r.classList.remove('on'));if(st.sel){const r=tb.querySelector(`tr[data-n="${st.sel}"]`);if(r)r.classList.add('on');}}
+document.getElementById('tq').addEventListener('input',renderTable);
+document.getElementById('ord').addEventListener('change',renderTable);
+tb.addEventListener('click',e=>{const r=e.target.closest('tr[data-n]');if(!r)return;select(+r.dataset.n,{fly:true});document.getElementById('scene').scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});});
+document.getElementById('csv').addEventListener('click',async()=>{
+  const head='vaga;torre;apartamento;tipo;marcacao_planta;local;pavimento;largura_m;comprimento_m';
+  const rows=spots.map(s=>[s.n,TW[s.t].full,s.apto,s.tipo,s.marks.join(' / '),SEC[s.sec],s.lv?'2º pavimento':'térreo',fmt(s.W),fmt(s.L)].join(';'));
+  const out=document.getElementById('cst');
+  try{await navigator.clipboard.writeText([head,...rows].join('\n'));out.textContent='CSV copiado (200 linhas, separador ;).';}catch(err){out.textContent='O navegador bloqueou a cópia.';}
+});
+
+/* ---------- card ---------- */
+const cardEl=document.getElementById('card');
+function renderCard(){
+  const s=byN.get(st.sel);
+  if(!s){cardEl.innerHTML='<p class="k">Nenhuma vaga selecionada</p><p>Busque um apartamento, clique numa vaga do modelo ou na grade abaixo.</p>';return;}
+  cardEl.style.setProperty('--c',`var(${TW[s.t].v})`);
+  cardEl.innerHTML=`<p class="k">Vaga</p><p class="num">${s.n}</p><p class="unit"><span class="dot" style="--c:var(${TW[s.t].v})"></span>${esc(unitTxt(s))}</p><dl><dt>Tipo</dt><dd>${s.tipo}${s.marks.includes('PCD')?' · PCD':''}</dd><dt>Local</dt><dd>${SEC[s.sec]}</dd><dt>Medidas</dt><dd>${dims(s)}</dd>${s.marks.filter(m=>m!=='PCD').length?`<dt>Na planta</dt><dd>${s.marks.filter(m=>m!=='PCD').join(', ')}</dd>`:''}</dl><div class="acts"><button class="btn" data-go="${s.n>1?s.n-1:200}">‹ Vaga ${s.n>1?s.n-1:200}</button><button class="btn main" data-fly="1">Ver no modelo</button><button class="btn" data-go="${s.n<200?s.n+1:1}">Vaga ${s.n<200?s.n+1:1} ›</button></div>`;
+}
+cardEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)select(+b.dataset.go,{fly:true});else if(b.dataset.fly&&three)three.flyToSpot(byN.get(st.sel));});
+
+/* ---------- search ---------- */
+const q=document.getElementById('q'),res=document.getElementById('res');
+function findAll(raw){
+  const v=raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();if(!v)return[];
+  let tw=null;
+  if(/(^|\s)(a|torre a|pitanga)(\s|$)|^a\d/.test(v)||v.includes('pitanga'))tw='A';
+  if(/(^|\s)(b|torre b|acerola)(\s|$)|^b\d/.test(v)||v.includes('acerola'))tw='B';
+  const num=(v.match(/\d+/)||[])[0];if(!num)return[];
+  const out=[];const isV=/vaga|^v\s*\d/.test(v),isAp=/ap|apto|apartamento/.test(v)||tw;
+  if(!isAp&&byN.has(+num))out.push({s:byN.get(+num),why:`Vaga ${num}`});
+  if(!isV)['A','B'].forEach(t=>{if(tw&&tw!==t)return;const s=byU.get(t+num);if(s)out.push({s,why:`Apto ${num} · ${TW[t].full}`});});
+  return out;
+}
+function showRes(list){
+  if(!q.value.trim()){res.hidden=true;return;}
+  res.hidden=false;
+  res.innerHTML=list.length?list.map(({s,why})=>`<button type="button" data-n="${s.n}"><span class="dot" style="--c:var(${TW[s.t].v})"></span><b>${esc(why)}</b> → ${why.startsWith('Vaga')?esc(unitTxt(s)):'vaga '+s.n}</button>`).join(''):'<div class="none">Nada encontrado. Tente “A 808”, “Acerola 1002” ou “vaga 87”.</div>';
+}
+q.addEventListener('input',()=>showRes(findAll(q.value)));
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const l=findAll(q.value);if(l.length===1){select(l[0].s.n,{fly:true});res.hidden=true;}else showRes(l);});
+res.addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(!b)return;select(+b.dataset.n,{fly:true});res.hidden=true;});
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))res.hidden=true;});
+
+/* ---------- selection ---------- */
+function select(n,o={}){
+  if(!byN.has(n))return;
+  st.sel=n;renderCard();markRow();
+  gridsEl.querySelectorAll('.cell.on').forEach(c=>c.classList.remove('on'));
+  const c=gridsEl.querySelector(`.cell[data-n="${n}"]`);if(c)c.classList.add('on');
+  try{history.replaceState(null,'','#vaga-'+n);}catch(err){}
+  if(three)three.onSelect(byN.get(n),o.fly);
+}
+function applyFilter(){
+  gridsEl.querySelectorAll('.cell').forEach(c=>c.classList.toggle('dim',!match(byN.get(+c.dataset.n))));
+  if(three)three.refresh();
+}
+
+/* ---------- photos ---------- */
+const PH=[['piscina-janela.jpg','Piscinas, playground e salão vistos da Torre A; ao fundo, o muro curvo junto à rua.','lazer'],['quadra-janela.jpg','Quadra com alambrado logo atrás das vagas de visitante e idoso, com o salão ao lado.','lazer'],['video-norte.jpg','Vídeo de drone: pátio da Torre A com a quadra, a lateral da torre com as molduras verdes e o edifício-garagem ao fundo.','portaria'],['video-laterais.jpg','Vídeo de drone: laterais das duas torres voltadas para a rua, com a guarita na esquina do pátio.','portaria'],['portaria-rua.jpg','Portaria vista da rua: portão de veículos, pórtico verde de pedestres e guarita sob a marquise com o letreiro.','portaria'],['aerea-torre-garagem.jpg','Vista aérea de uma torre com o edifício-garagem ao lado e o pátio descoberto à frente.','geral'],['janela-patio.jpg','Pátio descoberto e área de lazer vistos de uma janela.','patio'],['entrada-pitanga.jpg','Entrada da Torre A – Pitanga.','entradaA'],['pcd-dia.jpg','Vagas PCD diante da entrada da Torre B (vagas 57 a 62).','entradaB'],['pcd-noite.jpg','As mesmas vagas PCD e a entrada da Torre B à noite.','entradaB'],['garagem-borda.jpg','Borda da laje do edifício-garagem: vagas semicobertas e cobertas no térreo.','terreo'],['garagem-motos.jpg','Térreo coberto do edifício-garagem, com vagas de moto.','terreo'],['cobertura-garagem.jpg','Cobertura do edifício-garagem (2º pavimento), com as torres ao fundo.','cobertura'],['aerea-lazer.jpg','Vista aérea da portaria (guarita junto à rua), do lazer e do pátio de visitantes.','portaria']];
+const strip=document.getElementById('strip');
+strip.innerHTML=PH.map(([f,c,v],i)=>`<figure><img src="fotos/${f}" alt="${esc(c)}" loading="lazy" width="300" height="190"><figcaption>${esc(c)}<button class="btn" data-v="${v}">Ver no modelo</button></figcaption></figure>`).join('');
+strip.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b||!three)return;three.view(b.dataset.v);document.getElementById('scene').scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});});
+const stepStrip=d=>strip.scrollBy({left:d*(strip.firstElementChild.offsetWidth+14),behavior:reduce?'auto':'smooth'});
+document.getElementById('fp').onclick=()=>stepStrip(-1);document.getElementById('fn').onclick=()=>stepStrip(1);
+strip.tabIndex=0;strip.addEventListener('keydown',e=>{if(e.key==='ArrowRight')stepStrip(1);if(e.key==='ArrowLeft')stepStrip(-1);});
+
+renderTable();
+const h0=(location.hash.match(/vaga-(\d+)/)||[])[1];
+select(h0&&byN.has(+h0)?+h0:1,{fly:false});
+
+/* ---------- 3D ---------- */
+const loadEl=document.getElementById('load');
+if(!window.THREE||!THREE.OrbitControls){loadEl.textContent='Não foi possível carregar a biblioteca 3D. A busca, a grade e a tabela continuam funcionando.';}
+else{
+  const fontReady=Promise.race([Promise.all([document.fonts.load('700 40px "Barlow Condensed"'),document.fonts.load('600 26px "Barlow Condensed"')]),new Promise(r=>setTimeout(r,2500))]);
+  fontReady.then(()=>{try{three=build3D();}catch(err){loadEl.textContent='O modelo 3D não pôde ser exibido neste navegador. A busca, a grade e a tabela continuam funcionando.';console.error(err);}});
+}
+
+function build3D(){
+  const HD=2.5,OX=2,OZ=30,PPM=40,PAD=4;
+  const sceneEl=document.getElementById('scene'),cv=document.getElementById('c'),labelsEl=document.getElementById('labels'),tip=document.getElementById('tip');
+  const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+  const col=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color;};
+  let C={};
+  const readColors=()=>{C={a:col('--a'),b:col('--b'),bg:col('--bg'),sky:col('--sky'),ink:'#17191b'};const m=C.bg.match(/\d+/g)||[255,255,255];C.dark=(+m[0]+ +m[1]+ +m[2])<300;};
+  readColors();
+  const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+  R.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(36,1,0.5,1500);
+  const ctl=new THREE.OrbitControls(cam,cv);
+  ctl.enableDamping=true;ctl.dampingFactor=0.09;ctl.maxPolarAngle=Math.PI*0.46;ctl.minDistance=6;ctl.maxDistance=360;ctl.screenSpacePanning=false;
+  const V=(x,y,h=0)=>new THREE.Vector3(x-OX,h,y-OZ);
+  const hemi=new THREE.HemisphereLight(0xffffff,0x7d8279,0.78);scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffffff,0.62);sun.position.set(-70,140,55);scene.add(sun);
+  const M=(c,o={})=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));
+  const mats={};
+  function palette(){
+    scene.background=new THREE.Color(C.sky);
+    const d=C.dark;
+    const set=(k,c)=>{(mats[k]||(mats[k]=M(c))).color.set(c);};
+    set('grass',d?'#26302a':'#b3c3a4');set('pave',d?'#3a3d41':'#a8a49b');set('floor',d?'#45474b':'#bcb8af');set('slab',d?'#55585c':'#dedbd4');set('wall',d?'#4d5055':'#d2cec6');set('tower',d?'#6d7176':'#f1efeb');set('roof',d?'#55595e':'#d8d5cf');set('lazer',d?'#4a4e53':'#e6e0d4');set('tree',d?'#2f5a3c':'#5f9b5a');set('trunk',d?'#5a4a3c':'#8a6d52');set('ramp',d?'#505357':'#c4c0b8');set('white',d?'#a3a6aa':'#f7f5f1');set('beige',d?'#7c766c':'#e8dcc7');set('walk',d?'#5c5f63':'#dedad2');set('road',d?'#24272a':'#5b5e62');set('canopy',d?'#6c7075':'#cfd0cc');set('recess',d?'#3d4146':'#6f747a');set('lzpave',d?'#4a4c4f':'#ddd7cb');set('lawn',d?'#2c4a33':'#86b46f');set('roofLz',d?'#5d6166':'#b7babd');set('track',d?'#7a3a2a':'#b5543b');set('turf','#3fa34d');set('ipe','#e8b923');set('umb','#2a5cc7');set('curb','#c4463a');set('planter',d?'#55595e':'#d6d1c7');
+    hemi.intensity=d?0.55:0.78;sun.intensity=d?0.35:0.62;
+  }
+  palette();
+  const flat=(poly,mat,h)=>{const sh=new THREE.Shape(poly.map(p=>new THREE.Vector2(p[0]-OX,-(p[1]-OZ))));const m=new THREE.Mesh(new THREE.ShapeGeometry(sh),mat);m.rotation.x=-Math.PI/2;m.position.y=h;mat.side=THREE.DoubleSide;scene.add(m);return m;};
+  const box=(x0,y0,x1,y1,h0,h1,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,h1-h0,y1-y0),mat);m.position.set((x0+x1)/2-OX,(h0+h1)/2,(y0+y1)/2-OZ);scene.add(m);return m;};
+  const wall=(x0,y0,x1,y1,h0,h1,th,mat)=>{const L=Math.hypot(x1-x0,y1-y0);const m=new THREE.Mesh(new THREE.BoxGeometry(L,h1-h0,th),mat);m.position.set((x0+x1)/2-OX,(h0+h1)/2,(y0+y1)/2-OZ);m.rotation.y=Math.atan2(-(y1-y0),x1-x0);scene.add(m);return m;};
+
+  /* ground and paving */
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(420,420),mats.grass);g.rotation.x=-Math.PI/2;g.position.y=-0.03;scene.add(g);
+  flat([[-41.7,-7.7],[0.9,-7.7],[14.42,7.22],[8.44,7.22],[8.44,11.96],[6.73,11.96],[6.73,14.42],[3.3,9.08],[3.3,9.5],[-2.2,9.5],[-2.2,8.1],[-41.7,8.1]],mats.pave,0.004);
+  flat([[-41.7,29.7],[5.43,29.7],[5.43,34.6],[6.73,34.6],[6.73,39.6],[5.43,39.6],[5.43,45.65],[-41.7,45.65]],mats.pave,0.004);
+  flat([[8.44,7.22],[14.42,7.22],[47.11,44.11],[23.0,68.37],[6.73,68.37],[6.73,11.96],[8.44,11.96]],mats.floor,0.006);
+
+  /* garage: lower walls, deck slab, parapets, ramp */
+  D.walls.forEach(w=>wall(w[0],w[1],w[2],w[3],0,HD,0.22,mats.wall));
+  wall(D.boundary[0][0],D.boundary[0][1],D.boundary[1][0],D.boundary[1][1],0,2.2,0.2,mats.wall);
+  const deckGroup=new THREE.Group();scene.add(deckGroup);
+  const dsh=new THREE.Shape(D.deck.map(p=>new THREE.Vector2(p[0]-OX,-(p[1]-OZ))));
+  const slabMat=mats.slab;const slab=new THREE.Mesh(new THREE.ExtrudeGeometry(dsh,{depth:0.3,bevelEnabled:false}),slabMat);
+  slab.rotation.x=-Math.PI/2;slab.position.y=HD-0.3;deckGroup.add(slab);
+  const parMat=M(C.dark?'#5d6065':'#e9e6df');
+  D.deck.forEach((p,i)=>{const q2=D.deck[(i+1)%D.deck.length];if(i===4)return;const L=Math.hypot(q2[0]-p[0],q2[1]-p[1]);const m=new THREE.Mesh(new THREE.BoxGeometry(L,1.1,0.16),parMat);m.position.set((p[0]+q2[0])/2-OX,HD+0.55,(p[1]+q2[1])/2-OZ);m.rotation.y=Math.atan2(-(q2[1]-p[1]),q2[0]-p[0]);deckGroup.add(m);});
+  {const r=D.ramp,a=V(r[0][0],r[0][1],0.02),b=V(r[1][0],r[1][1],0.02),c=V(r[2][0],r[2][1],HD),d=V(r[3][0],r[3][1],HD);
+   const geo=new THREE.BufferGeometry().setFromPoints([a,b,c,a,c,d]);geo.computeVertexNormals();const rm=mats.ramp;rm.side=THREE.DoubleSide;scene.add(new THREE.Mesh(geo,rm));
+   const b0=V(r[1][0],r[1][1],0),c0=V(r[2][0],r[2][1],0),bu=b.clone().setY(1.0),cu=c.clone().setY(HD+1.0);
+   const g2=new THREE.BufferGeometry().setFromPoints([b0,c0,cu,b0,cu,bu]);g2.computeVertexNormals();const wm=mats.wall;wm.side=THREE.DoubleSide;scene.add(new THREE.Mesh(g2,wm));}
+
+  /* towers, lazer, trees */
+  const green=M('#1f9d55');
+  function facade(){const c=document.createElement('canvas');c.width=256;c.height=512;const x=c.getContext('2d');x.fillStyle='#f1efeb';x.fillRect(0,0,256,512);const rh=512/11;for(let r=0;r<11;r++){const y=r*rh;x.fillStyle='#dad6cf';x.fillRect(0,y+rh-3,256,3);for(let k=0;k<4;k++){const px=k*64+12;x.fillStyle='#d3d0c9';x.fillRect(px-4,y+rh*0.2,48,rh*0.6);x.fillStyle='#4f5964';x.fillRect(px,y+rh*0.26,40,rh*0.46);x.fillStyle='#ffffff40';x.fillRect(px+3,y+rh*0.29,15,rh*0.4);}}return c;}
+  const fCanvas=facade();
+  const towers=new THREE.Group();scene.add(towers);
+  const HT=31.4;
+  function block(x0,y0,x1,y1,accent){
+    const fm=(len)=>{const t=new THREE.CanvasTexture(fCanvas);t.wrapS=THREE.RepeatWrapping;t.repeat.set(Math.max(1,len/12),1);return new THREE.MeshLambertMaterial({map:t,color:C.dark?'#8a8e93':'#ffffff'});};
+    const roof=mats.roof;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,HT,y1-y0),[fm(y1-y0),fm(y1-y0),roof,roof,fm(x1-x0),fm(x1-x0)]);
+    m.position.set((x0+x1)/2-OX,HT/2,(y0+y1)/2-OZ);towers.add(m);
+    const cr=new THREE.Mesh(new THREE.BoxGeometry(x1-x0+0.3,1.3,y1-y0+0.3),M(accent));cr.position.set((x0+x1)/2-OX,HT+0.65,(y0+y1)/2-OZ);towers.add(cr);
+  }
+  const TD={A:{main:[11.6,27.6],blk:[10.74,29.71]},B:{main:[47.74,63.74],blk:[45.63,64.6]}};
+  ['A','B'].forEach(t=>{const d=TD[t],acc=t==='A'?C.a:C.b;block(-41.7,d.main[0],2.2,d.main[1],acc);block(-41.7,d.blk[0],-35.5,d.blk[1],acc);block(-3.1,d.blk[0],2.2,d.blk[1],acc);
+    // molduras verdes só na lateral oeste (voltada para a rua), quase centralizadas, como no vídeo de drone, na imagem do empreendimento e nas fotos
+    {const b0=d.blk[0],dep=d.blk[1]-d.blk[0],FW=-41.7;
+     [[0.24,0.62,15.5,30.4],[0.38,0.71,1.8,14.6]].forEach(([f0,f1,h0,h1])=>{const y0=b0+f0*dep,y1=b0+f1*dep;
+       towers.add(box(FW-0.1,y0+0.4,FW+0.05,y1-0.4,h0+0.4,h1-0.4,mats.recess));
+       [[y0,y0+0.6,h0,h1],[y1-0.6,y1,h0,h1],[y0,y1,h1-0.6,h1],[y0,y1,h0,h0+0.6]].forEach(r=>towers.add(box(FW-0.6,r[0],FW,r[1],r[2],r[3],green)));});}
+    const mr=new THREE.Mesh(new THREE.BoxGeometry(9,3,6),mats.roof);mr.position.set(-19.75-OX,HT+1.5,(d.main[0]+d.main[1])/2-OZ);towers.add(mr);});
+  ['A','B'].forEach(t=>{const d=TD[t];const fm2=new THREE.MeshBasicMaterial({color:t==='A'?C.a:C.b,transparent:true,opacity:0.32,depthWrite:false,side:THREE.DoubleSide});[[-41.7,d.main[0],2.2,d.main[1]],[-41.7,d.blk[0],-35.5,d.blk[1]],[-3.1,d.blk[0],2.2,d.blk[1]]].forEach(r=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(r[2]-r[0],r[3]-r[1]),fm2);m.rotation.x=-Math.PI/2;m.position.set((r[0]+r[2])/2-OX,0.02,(r[1]+r[3])/2-OZ);scene.add(m);});});
+  const trees=new THREE.Group();scene.add(trees);
+  const cone=new THREE.ConeGeometry(1.5,4.2,7),trunk=new THREE.CylinderGeometry(0.15,0.2,1.6,6);
+  [[4.4,16],[4.4,22],[4.4,28],[4.4,46.5],[4.4,53],[4.4,59.5],[4.4,65.5],[-15,28.6],[-33,28.6],[-15,46.7],[-33,46.7],[-10,10.4],[-33,10.4]].forEach(([x,y],i)=>{const tr=new THREE.Mesh(trunk,mats.trunk);tr.position.copy(V(x,y,0.8));trees.add(tr);const cn=new THREE.Mesh(cone,mats.tree);cn.position.copy(V(x,y,3.4));cn.scale.setScalar(0.8+((i*37)%5)/10);trees.add(cn);});
+
+  /* entrances, gate, gatehouse */
+  const structs=[];
+  const named=(m,name)=>{m.userData.name=name;structs.push(m);return m;};
+  const glass=M('#3b4855'),mWhite=mats.white,mBeige=mats.beige,mWalk=mats.walk;
+  const signTex=(txt,bg,fg)=>{const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,512,128);x.fillStyle=fg;x.font='600 80px Barlow,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,256,70);return new THREE.CanvasTexture(c);};
+  const sign=(txt,x0,x1,y,h0,h1,bg,fg)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,h1-h0),new THREE.MeshBasicMaterial({map:signTex(txt,bg,fg)}));m.position.set((x0+x1)/2-OX,(h0+h1)/2,y-OZ);m.rotation.y=Math.PI;scene.add(m);return m;};
+  const barC=document.createElement('canvas');barC.width=64;barC.height=128;{const x=barC.getContext('2d');x.fillStyle='#5f656b';x.fillRect(0,0,64,10);x.fillRect(0,118,64,10);for(let i=0;i<4;i++)x.fillRect(4+i*16,0,8,128);}
+  const fence=(x0,y0,x1,y1,h,name)=>{const L=Math.hypot(x1-x0,y1-y0);const t=new THREE.CanvasTexture(barC);t.wrapS=THREE.RepeatWrapping;t.repeat.set(Math.max(1,L/0.64),1);const m=new THREE.Mesh(new THREE.PlaneGeometry(L,h),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:0.5,side:THREE.DoubleSide}));m.position.set((x0+x1)/2-OX,h/2,(y0+y1)/2-OZ);m.rotation.y=Math.atan2(-(y1-y0),x1-x0);scene.add(m);if(name)named(m,name);return m;};
+  // Torre A – Pitanga: acesso pela fachada norte (abertura no jardim da planta)
+  const EA='Entrada da Torre A – Pitanga (posição pela planta)';
+  flat([[-25.2,8.05],[-22.2,8.05],[-22.2,11.6],[-25.2,11.6]],mWalk,0.035);
+  named(box(-26.4,9.2,-21,11.6,3.0,3.25,mWhite),EA);named(box(-24.7,11.45,-22.7,11.62,0,2.7,glass),EA);
+  named(box(-29.4,10.15,-25.6,10.4,0,1.6,mBeige),EA);sign('Pitanga',-29.2,-25.8,10.13,0.35,1.3,'#e8dcc7','#1b1b1b');
+  fence(-25.35,8.3,-25.35,11.3,1.0);
+  // Torre B – Acerola: portal verde das fotos, na abertura do jardim atrás das vagas PCD
+  const EB='Entrada da Torre B – Acerola (posição pela planta)';
+  flat([[-25.8,45.65],[-22.2,45.65],[-22.2,47.74],[-25.8,47.74]],mWalk,0.035);
+  named(box(-26.2,45.9,-25.75,47.74,0,3.4,green),EB);named(box(-22.25,45.9,-21.8,47.74,0,3.4,green),EB);named(box(-26.2,45.9,-21.8,47.74,3.4,3.75,green),EB);
+  named(box(-25.1,47.58,-22.9,47.76,0,2.7,glass),EB);
+  named(box(-30.2,46.05,-26.5,46.3,0,1.6,mBeige),EB);sign('Acerola',-30.0,-26.7,46.03,0.35,1.3,'#e8dcc7','#1b1b1b');
+  // Lazer, serviços e portaria pela implantação do empreendimento (encaixada nas vagas do pátio da Torre A)
+  const LZ=JSON.parse(document.getElementById('lazer').textContent);
+  const FX=-50.57;
+  const GT='Guarita (pela implantação)',PV='Entrada e saída de veículos (pela implantação)',PP='Pórtico de pedestres (pela foto da portaria)',MQ='Marquise com o letreiro (pela foto da portaria)';
+  const signX=(txt,x,y0,y1,h0,h1)=>{const c=document.createElement('canvas');c.width=640;c.height=96;const g2=c.getContext('2d');g2.fillStyle='#d9dad6';g2.fillRect(0,0,640,96);g2.fillStyle='#1f9d55';g2.beginPath();g2.arc(150,48,26,0,7);g2.fill();g2.fillStyle='#f28c28';g2.beginPath();g2.arc(150,48,10,0,7);g2.fill();g2.fillStyle='#24452f';g2.font='600 52px Barlow,sans-serif';g2.textBaseline='middle';g2.fillText(txt,192,52);const m=new THREE.Mesh(new THREE.PlaneGeometry(y1-y0,h1-h0),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x-OX,(h0+h1)/2,(y0+y1)/2-OZ);m.rotation.y=-Math.PI/2;scene.add(m);return m;};
+  const ribbon=(pts,w,mat,h,closed)=>{const n=pts.length,A=[],B=[];for(let i=0;i<n;i++){let p0=pts[i-1],p1=pts[i+1];if(closed){p0=pts[(i-1+n)%n];p1=pts[(i+1)%n];}else{p0=p0||pts[i];p1=p1||pts[i];}const tx=p1[0]-p0[0],ty=p1[1]-p0[1],l=Math.hypot(tx,ty)||1,nx=ty/l,ny=-tx/l;A.push(V(pts[i][0]+nx*w/2,pts[i][1]+ny*w/2,h));B.push(V(pts[i][0]-nx*w/2,pts[i][1]-ny*w/2,h));}
+    const pos=[];for(let i=0;i<(closed?n:n-1);i++){const j=(i+1)%n;pos.push(A[i],B[i],A[j],A[j],B[i],B[j]);}const g3=new THREE.BufferGeometry().setFromPoints(pos);g3.computeVertexNormals();mat.side=THREE.DoubleSide;const m=new THREE.Mesh(g3,mat);scene.add(m);return m;};
+  const extrude=(poly,h,mats2,hole)=>{const sh=new THREE.Shape(poly.map(p=>new THREE.Vector2(p[0]-OX,-(p[1]-OZ))));if(hole)sh.holes.push(new THREE.Path(hole.map(p=>new THREE.Vector2(p[0]-OX,-(p[1]-OZ)))));const m=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false}),mats2);m.rotation.x=-Math.PI/2;scene.add(m);return m;};
+  const bb=poly=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];};
+  // chão: lazer pavimentado, calçada com meio-fio vermelho, rua
+  flat(LZ.zone,mats.lzpave,0.006);
+  named(flat(LZ.street,mats.road,0.008),'Rua (pela implantação)');
+  flat(LZ.walk,mWalk,0.012);ribbon(LZ.curb,0.25,mats.curb,0.03,false);
+  for(let yy=-10;yy<70;yy+=4)flat([[-57.5,yy],[-57.3,yy],[-57.3,yy+2],[-57.5,yy+2]],mWhite,0.02);
+  // muro curvo do lazer e divisa diagonal até a esquina
+  LZ.wall.forEach((p,i)=>{const q=LZ.wall[i+1];if(q)wall(p[0],p[1],q[0],q[1],0,2.2,0.2,mats.wall);});
+  wall(LZ.corner[0],LZ.corner[1],0.222,-8.644,0,2.2,0.2,mats.wall);
+  // salão (com pátio do ombrelone) e apoio
+  named(extrude(LZ.club,4.6,[mats.roofLz,mWhite],LZ.patio),'Salão de lazer (pela implantação)');
+  named(extrude(LZ.apoio,3.0,[mats.roofLz,mWhite]),'Apoio (pela implantação)');
+  {const r=bb(LZ.lixo);named(box(r[0],r[1],r[2],r[3],0,2.6,mWhite),'Depósito de lixo (pela implantação)');}
+  {const r=bb(LZ.gas);named(box(r[0],r[1],r[2],r[3],0,1.8,mats.canopy),'Central de gás (pela implantação)');}
+  {const r=bb(LZ.escolar);const c=document.createElement('canvas');c.width=96;c.height=256;const x=c.getContext('2d');x.strokeStyle='#f2c230';x.lineWidth=7;x.strokeRect(4,4,88,248);x.save();x.translate(48,128);x.rotate(-Math.PI/2);x.fillStyle='#f2c230';x.font='700 30px "Barlow Condensed",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('ESCOLAR',0,0);x.restore();
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(r[3]-r[1],r[2]-r[0]),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.rotation.z=Math.PI/2;m.position.set((r[0]+r[2])/2-OX,0.035,(r[1]+r[3])/2-OZ);scene.add(m);named(m,'Vaga do transporte escolar (pela implantação)');}
+  // piscinas, espreguiçadeiras e palmeiras
+  named(flat(LZ.pool,new THREE.MeshBasicMaterial({color:'#38afd6'}),0.03),'Piscina adulto (pela implantação)');
+  named(flat(LZ.kids,new THREE.MeshBasicMaterial({color:'#7dd3ea'}),0.03),'Piscina infantil (pela implantação)');
+  LZ.loungers.forEach(p=>box(p[0]-0.95,p[1]-0.33,p[0]+0.95,p[1]+0.33,0,0.35,mWhite));
+  const palmT=new THREE.CylinderGeometry(0.14,0.2,5,6),palmC=new THREE.SphereGeometry(1.6,8,6);
+  LZ.palms.forEach(p=>{const t=new THREE.Mesh(palmT,mats.trunk);t.position.copy(V(p[0],p[1],2.5));scene.add(t);const c=new THREE.Mesh(palmC,mats.tree);c.scale.set(1,0.45,1);c.position.copy(V(p[0],p[1],5.1));scene.add(c);});
+  // quadra poliesportiva com alambrado, playground e jardim
+  {const r=LZ.court,x0=r[0][0],x1=r[1][0],y0=r[0][1],y1=r[2][1];const c=document.createElement('canvas');c.width=256;c.height=122;const x=c.getContext('2d');x.fillStyle='#2f8f55';x.fillRect(0,0,256,122);x.strokeStyle='#ffffff';x.lineWidth=3;x.strokeRect(8,8,240,106);x.beginPath();x.moveTo(128,8);x.lineTo(128,114);x.stroke();x.beginPath();x.arc(128,61,16,0,7);x.stroke();x.strokeRect(8,36,26,50);x.strokeRect(222,36,26,50);
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(c)}));m.rotation.x=-Math.PI/2;m.position.copy(V((x0+x1)/2,(y0+y1)/2,0.05));scene.add(m);named(m,'Quadra poliesportiva (planta e implantação)');
+   [[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,y0]].forEach(q=>named(fence(q[0],q[1],q[2],q[3],4.0),'Alambrado da quadra'));}
+  {const r=LZ.play;named(flat([[r[0][0]+0.3,r[0][1]+0.3],[r[1][0]-0.3,r[1][1]+0.3],[r[2][0]-0.3,r[2][1]-2.0],[r[3][0]+0.3,r[3][1]-2.0]],mats.turf,0.03),'Playground (planta e implantação)');
+   [[0,1],[1,2],[2,3],[3,0]].forEach(([i,j])=>fence(r[i][0],r[i][1],r[j][0],r[j][1],1.0));
+   box(-34.2,-13.2,-32.6,-11.6,0,1.6,M('#e2533a'));box(-34.2,-13.2,-32.6,-11.6,1.6,2.1,M('#f2c230'));box(-32.6,-12.8,-30.4,-12.0,0,0.9,M('#2f7fd6'));}
+  flat(LZ.garden_ne,mats.lawn,0.02);box(-3.9,-10.0,-2.5,-9.4,0,0.45,mats.trunk);
+  const ipeC=new THREE.SphereGeometry(2.0,8,6);
+  LZ.trees.forEach(p=>{const t=new THREE.Mesh(trunk,mats.trunk);t.position.copy(V(p[0],p[1],0.8));scene.add(t);const c=new THREE.Mesh(ipeC,mats.ipe);c.scale.set(1,0.7,1);c.position.copy(V(p[0],p[1],3.0));scene.add(c);});
+  // ombrelones (pátio do salão e lateral sul da Torre B)
+  const umbP=new THREE.CylinderGeometry(0.06,0.06,2.4,6),umbC=new THREE.ConeGeometry(1.5,0.55,10);
+  LZ.umbrellas.forEach(p=>{const t=new THREE.Mesh(umbP,mWhite);t.position.copy(V(p[0],p[1],1.2));scene.add(t);const c=new THREE.Mesh(umbC,mats.umb);c.position.copy(V(p[0],p[1],2.55));scene.add(c);named(c,'Ombrelone (pela implantação)');});
+  // pista de caminhada no jardim em frente às torres
+  named(ribbon(LZ.track,1.1,mats.track,0.04,true),'Pista de caminhada (pela implantação)');
+  // portaria: entrada/saída de veículos, pórtico verde e guarita sob a marquise
+  flat([[FX,-2.54],[-41.7,-2.54],[-41.7,3.2],[FX,3.2]],mats.pave,0.007);
+  flat([[FX,3.2],[-41.7,3.2],[-41.7,10.7],[FX,10.7]],mWalk,0.03);
+  [-2.79,3.45].forEach(y=>named(box(FX-0.25,y-0.25,FX+0.25,y+0.25,0,2.6,mWhite),PV));
+  fence(FX,-2.54,FX,3.2,2.2,PV);
+  named(box(FX-0.8,3.7,FX+0.25,4.2,0,3.9,green),PP);named(box(FX-0.8,5.9,FX+0.25,6.4,0,3.9,green),PP);named(box(FX-0.8,3.7,FX+0.25,6.4,3.55,3.95,green),PP);
+  fence(FX,4.2,FX,5.9,2.0,PP);
+  named(box(FX+0.25,6.55,-45.65,9.76,0,3.0,mWhite),GT);named(box(FX+0.2,6.5,-45.6,9.81,1.05,2.3,glass),GT);
+  named(box(FX-1.0,3.4,-45.45,10.0,3.95,5.0,mats.canopy),MQ);signX('villa verde',FX-1.02,3.9,9.5,4.08,4.88);
+  box(FX-0.95,6.7,FX-0.15,9.7,0,0.45,mats.planter);box(FX-0.9,6.75,FX-0.2,9.65,0.45,0.85,mats.tree);
+  fence(FX,10.0,FX,68,2.0);
+  // faixa de pedestres do pátio da Torre A (lazer → entrada), como na planta
+  {const c=document.createElement('canvas');c.width=32;c.height=256;const x=c.getContext('2d');for(let i=0;i<256;i+=32){x.fillStyle='#f3f3f1';x.fillRect(0,i,32,16);}const t=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry(1.4,6.0),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.copy(V(-28.27,0.2,0.04));scene.add(m);}
+
+  /* painted spots */
+  const spotObjs=[],pickables=[];
+  function mkCanvas(poly){
+    const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);const minX=Math.min(...xs),minY=Math.min(...ys),maxX=Math.max(...xs),maxY=Math.max(...ys);
+    const c=document.createElement('canvas');c.width=Math.ceil((maxX-minX)*PPM)+PAD*2;c.height=Math.ceil((maxY-minY)*PPM)+PAD*2;
+    return {c,x:c.getContext('2d'),minX,minY,w:maxX-minX,h:maxY-minY,cx:(minX+maxX)/2,cy:(minY+maxY)/2};
+  }
+  function paint(o,fill,lines){
+    const {c,x}=o.cv;x.clearRect(0,0,c.width,c.height);
+    const pts=o.poly.map(p=>[(p[0]-o.cv.minX)*PPM+PAD,(p[1]-o.cv.minY)*PPM+PAD]);
+    x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();
+    x.fillStyle=fill;x.fill();x.lineWidth=0.13*PPM;x.strokeStyle='#f2c230';x.stroke();
+    const mx=pts.reduce((a,p)=>a+p[0],0)/4,my=pts.reduce((a,p)=>a+p[1],0)/4;
+    x.fillStyle=C.ink;x.textAlign='center';x.textBaseline='middle';
+    const ls=(o.cv.h<3.4&&lines.length===3)?lines.slice(1):lines,gap=0.08*PPM;
+    let y=my-(ls.reduce((a,l)=>a+l[1]*PPM,0)+gap*(ls.length-1))/2;
+    ls.forEach(([txt,size,wt])=>{x.font=`${wt} ${size*PPM}px "Barlow Condensed",sans-serif`;x.fillText(txt,mx,y+size*PPM/2);y+=size*PPM+gap;});
+    o.tex.needsUpdate=true;
+  }
+  function addSpot(poly,lv,info){
+    const cvs=mkCanvas(poly);const tex=new THREE.CanvasTexture(cvs.c);tex.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy());
+    const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false});
+    const w=cvs.c.width/PPM,h=cvs.c.height/PPM;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);m.rotation.x=-Math.PI/2;
+    m.position.set(cvs.cx-OX,(lv?HD:0)+0.03,cvs.cy-OZ);m.renderOrder=lv?3:1;scene.add(m);
+    const o=Object.assign({poly,lv,mesh:m,tex,cv:cvs},info);m.userData.o=o;return o;
+  }
+  spots.forEach(s=>{const o=addSpot(s.poly,s.lv,{s});spotObjs.push(o);pickables.push(o.mesh);});
+  const exLines=e=>e[0]==='pcd-visitante'?[['PCD',0.62,700],['VISIT.',0.5,600]]:e[0]==='visitante'?[['VISIT.',0.55,700]]:[[e[1],0.36,700]];
+  const paintEx=o=>paint(o,C.dark?'#7c8085':'#d3d1cc',exLines(o.x));
+  const extraObjs=D.extras.map(e=>{const o=addSpot(e[3],e[2],{x:e});paintEx(o);return o;});
+  function paintSpot(o){
+    const s=o.s,sel=st.sel===s.n;
+    const tag=s.marks.includes('PCD')?'PCD':s.marks.includes('Idoso')?'IDOSO':s.marks.includes('Utilitário')?'UTILITÁRIO':'';
+    const lines=[[String(s.n),0.98,700],[s.t+' '+s.apto,0.6,600]];if(tag)lines.unshift([tag,0.36,600]);
+    paint(o,sel?'#f2c230':(s.t==='A'?C.a:C.b),lines);
+  }
+  spotObjs.forEach(paintSpot);
+
+  /* selection pin */
+  const pin=new THREE.Group();const pinMat=new THREE.MeshBasicMaterial({color:'#f2c230'});
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,8,8),pinMat);stem.position.y=4;pin.add(stem);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.55,16,12),pinMat);head.position.y=8.4;pin.add(head);
+  const ringM=new THREE.Mesh(new THREE.RingGeometry(1.5,1.9,32),new THREE.MeshBasicMaterial({color:'#f2c230',transparent:true,opacity:0.85,side:THREE.DoubleSide,depthWrite:false}));ringM.rotation.x=-Math.PI/2;ringM.position.y=0.06;pin.add(ringM);
+  scene.add(pin);pin.visible=false;
+
+  /* html labels */
+  const labs=[];
+  const lab=(txt,pos,cls,style)=>{const el=document.createElement('div');el.className='lbl '+cls;el.textContent=txt;if(style)el.setAttribute('style',style);labelsEl.appendChild(el);const L={el,pos,on:true};labs.push(L);return L;};
+  const twl=[lab('Torre A – Pitanga',V(-19.75,19.6,HT+5),'tw','--c:var(--a)'),lab('Torre B – Acerola',V(-19.75,55.7,HT+5),'tw','--c:var(--b)')];
+  lab('Pátio · Torre A',V(-19,0.4,0.5),'sec');lab('Pátio entre as torres',V(-19,37.1,0.5),'sec');lab('Salão de lazer',V(-23,-25,6.2),'sec');lab('Piscinas',V(-43,-27,1.4),'sec');lab('Playground',V(-33,-11.4,2.6),'sec');lab('Pista de caminhada',V(-48.2,37,1.2),'sec');
+  const secDeck=lab('Edifício-garagem · 2º pav.',V(22,40,HD+1.4),'sec');const secLow=lab('Edifício-garagem · térreo',V(13,60,0.6),'sec');
+  lab('Guarita',V(-48,8,5.7),'sec');lab('Quadra',V(-13,-10.5,4.6),'sec');lab('Portão',V(-50.6,0.3,3.3),'sec');lab('Entrada Torre A',V(-23.7,10.2,4.1),'sec');lab('Entrada Torre B',V(-24,46.8,4.5),'sec');
+  const pinLab=lab('',new THREE.Vector3(),'pin');pinLab.on=false;
+
+  /* deck modes */
+  const deckSpots=[...spotObjs,...extraObjs].filter(o=>o.lv===1);
+  function applyDeck(){
+    const m=st.deck;
+    deckGroup.visible=m!=='off';
+    [slabMat,parMat].forEach(x=>{x.transparent=m==='transp';x.opacity=m==='transp'?0.16:1;x.depthWrite=m!=='transp';x.needsUpdate=true;});
+    deckSpots.forEach(o=>{o.mesh.visible=m==='solid';});
+    secDeck.on=m==='solid';
+    document.querySelectorAll('#deck button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===m));
+    refresh();
+  }
+  document.getElementById('deck').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(b){st.deck=b.dataset.d;applyDeck();}});
+  const tb2=document.getElementById('towersBtn');
+  function setTowers(on){st.towers=on;towers.visible=on;twl.forEach(l=>l.pos.setY(on?HT+5:1.2));tb2.setAttribute('aria-pressed',on);tb2.textContent=on?'Torres visíveis':'Torres ocultas';}
+  tb2.addEventListener('click',()=>setTowers(!st.towers));
+  function refresh(){
+    spotObjs.forEach(o=>{o.mesh.material.opacity=match(o.s)?1:0.14;});
+  }
+
+  /* camera */
+  const VIEWS={geral:{t:[-4,4,12],d:182,p:47,a:62},planta:{t:[-6,0,8],d:196,p:0.5,a:0,towers:false},patio:{t:[-16,0,0.8],d:78,p:52,a:178},entre:{t:[-17,0,37.7],d:82,p:47,a:84},terreo:{t:[26,0,38],d:72,p:52,a:58,deck:'transp'},cobertura:{t:[24,HD,38],d:76,p:50,a:58,deck:'solid'},pcd:{t:[-30,0,43],d:40,p:52,a:112},entradaA:{t:[-23.7,1.5,10.6],d:24,p:52,a:200},entradaB:{t:[-24,1.5,46.6],d:22,p:50,a:160},portaria:{t:[-47,8,14],d:78,p:73,a:292},lazer:{t:[-30,1,-24],d:74,p:55,a:262}};
+  let anim=null;
+  function goTo(tgt,d,polar,az){
+    const t=new THREE.Vector3(...tgt);t.x-=OX;t.z-=OZ;
+    const pr=polar*Math.PI/180,ar=az*Math.PI/180;
+    const pos=new THREE.Vector3(t.x+d*Math.sin(pr)*Math.sin(ar),t.y+d*Math.cos(pr),t.z+d*Math.sin(pr)*Math.cos(ar));
+    if(reduce){cam.position.copy(pos);ctl.target.copy(t);ctl.update();return;}
+    anim={t0:performance.now(),p0:cam.position.clone(),q0:ctl.target.clone(),p1:pos,q1:t};
+  }
+  function view(k){const v=VIEWS[k];if(!v)return;setTowers(v.towers!==false);if(v.deck){st.deck=v.deck;applyDeck();}goTo(v.t,v.d,v.p,v.a);document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===k));}
+  document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b)view(b.dataset.v);});
+  function flyToSpot(s){
+    if(!s)return;const o=spotObjs[s.n-1];const c=o.cv;
+    const off=cam.position.clone().sub(ctl.target);const sph=new THREE.Spherical().setFromVector3(off);
+    goTo([c.cx,s.lv?HD:0,c.cy],34,Math.min(48,Math.max(30,sph.phi*180/Math.PI)),sph.theta*180/Math.PI);
+    document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed','false'));
+  }
+  function onSelect(s,fly){
+    spotObjs.forEach(o=>{if(o.wasSel||o.s.n===s.n){paintSpot(o);o.wasSel=o.s.n===s.n;}});
+    const c=spotObjs[s.n-1].cv;const h=s.lv?HD:0;
+    pin.position.copy(V(c.cx,c.cy,h));pin.visible=true;
+    pinLab.pos.copy(V(c.cx,c.cy,h+9.4));pinLab.el.textContent=`Vaga ${s.n} · ${s.t} ${s.apto}`;pinLab.on=true;
+    if(s.lv===0&&s.sec.startsWith('garagem')&&st.deck==='solid'){st.deck='transp';applyDeck();}
+    if(s.lv===1&&st.deck==='off'){st.deck='solid';applyDeck();}
+    if(fly)flyToSpot(s);
+  }
+
+  /* picking */
+  const ray=new THREE.Raycaster(),mv=new THREE.Vector2();
+  const inPoly=(x,y,p)=>{let c=false;for(let i=0,j=3;i<4;j=i++){if((p[i][1]>y)!==(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c;}return c;};
+  function pick(ev){
+    const r=cv.getBoundingClientRect();mv.set(((ev.clientX-r.left)/r.width)*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(mv,cam);
+    const objs=pickables.filter(m=>m.visible);if(st.deck==='solid')objs.push(slab);
+    for(const h of ray.intersectObjects(objs,false)){if(h.object===slab)return null;const o=h.object.userData.o;if(inPoly(h.point.x+OX,h.point.z+OZ,o.poly))return o.s;}
+    return null;
+  }
+  let down=null;
+  cv.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+  cv.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6){const s=pick(e);if(s)select(s.n,{fly:false});}down=null;});
+  let hoverQ=null;
+  cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)return;hoverQ=e;});
+  cv.addEventListener('pointerleave',()=>{tip.hidden=true;hoverQ=null;});
+  function hover(){if(!hoverQ)return;const e=hoverQ;hoverQ=null;const s=pick(e);const r=cv.getBoundingClientRect();
+    let txt=s?`Vaga ${s.n} · Apto ${s.apto} · Torre ${s.t}`:'';
+    if(!s){const hs=ray.intersectObjects(structs.filter(m=>m.visible),false)[0];if(hs)txt=hs.object.userData.name;}
+    if(txt){tip.hidden=false;tip.textContent=txt;tip.style.left=(e.clientX-r.left)+'px';tip.style.top=(e.clientY-r.top)+'px';}else tip.hidden=true;
+    cv.classList.toggle('pick',!!s);}
+
+  /* resize, theme, loop */
+  function size(){const w=sceneEl.clientWidth,h=sceneEl.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+  const ro=new ResizeObserver(size);ro.observe(sceneEl);size();
+  function retheme(){readColors();palette();parMat.color.set(C.dark?'#5d6065':'#e9e6df');towers.children.forEach(m=>{if(Array.isArray(m.material))m.material.forEach(x=>{if(x.map)x.color.set(C.dark?'#8a8e93':'#ffffff');});});spotObjs.forEach(paintSpot);extraObjs.forEach(paintEx);}
+  const mo=new MutationObserver(retheme);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
+  const tmp=new THREE.Vector3(),needle=document.getElementById('needle');
+  function loop(now){
+    requestAnimationFrame(loop);
+    if(anim){const k=Math.min(1,(now-anim.t0)/850),e=k<.5?4*k*k*k:1-(-2*k+2)**3/2;cam.position.lerpVectors(anim.p0,anim.p1,e);ctl.target.lerpVectors(anim.q0,anim.q1,e);if(k>=1)anim=null;}
+    ctl.update();
+    if(pin.visible&&!reduce){const s=1+0.12*Math.sin(now/260);head.scale.setScalar(s);ringM.scale.setScalar(1+0.18*(1+Math.sin(now/260)));}
+    hover();
+    R.render(scene,cam);
+    const w=sceneEl.clientWidth,h=sceneEl.clientHeight;
+    {const a=ctl.target.clone().project(cam),b=ctl.target.clone().add(new THREE.Vector3(-10,0,0)).project(cam);needle.setAttribute('transform',`rotate(${Math.atan2((b.x-a.x)*w,(b.y-a.y)*h)*180/Math.PI})`);}
+    labs.forEach(L=>{if(!L.on){L.el.style.display='none';return;}tmp.copy(L.pos).project(cam);if(tmp.z>1||tmp.x<-1.1||tmp.x>1.1||tmp.y<-1.1||tmp.y>1.1){L.el.style.display='none';return;}L.el.style.display='';L.el.style.left=((tmp.x+1)/2*w)+'px';L.el.style.top=((1-tmp.y)/2*h)+'px';});
+  }
+  loadEl.remove();
+  applyDeck();
+  const v0=VIEWS.geral;const t0=new THREE.Vector3(v0.t[0]-OX,v0.t[1],v0.t[2]-OZ);ctl.target.copy(t0);
+  const pr=v0.p*Math.PI/180,ar=v0.a*Math.PI/180;cam.position.set(t0.x+v0.d*Math.sin(pr)*Math.sin(ar),t0.y+v0.d*Math.cos(pr),t0.z+v0.d*Math.sin(pr)*Math.cos(ar));
+  requestAnimationFrame(loop);
+  const api={onSelect,flyToSpot,refresh,view};
+  if(st.sel)onSelect(byN.get(st.sel),!!h0);
+  return api;
+}
+}
+</script>
+</body>
+</html>
