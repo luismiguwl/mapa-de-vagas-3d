@@ -28,6 +28,7 @@ button,input,select{font:inherit;color:inherit}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between;padding:22px max(3vw,16px) 14px;border-top:10px solid var(--y)}
 .top p{margin:4px 0 0;color:var(--muted)}
+.top .by{margin-top:6px;color:var(--ink);font-weight:600}
 .search{position:relative;flex:0 1 380px;width:100%}
 .search input{width:100%;height:46px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);padding:0 14px;font-size:17px}
 .search input:focus{outline:3px solid var(--y);outline-offset:1px}
@@ -127,6 +128,7 @@ tbody tr.on{background:color-mix(in srgb,var(--y) 30%,transparent)}
 <header class="top">
   <div>
     <h1>Vagas de garagem em 3D</h1>
+    <p class="by">Desenvolvimento por Luis Miguel, unidade 308A</p>
     <p>Torre A – Pitanga e Torre B – Acerola · 200 vagas, uma para cada apartamento</p>
   </div>
   <form class="search" id="f" role="search" autocomplete="off">
